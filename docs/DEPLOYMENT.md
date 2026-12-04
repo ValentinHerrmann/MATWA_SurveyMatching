@@ -97,7 +97,7 @@ Edit `/opt/matwa/.env` and set at least:
 | Variable | Value |
 |---|---|
 | `PUBLIC_ORIGIN` | `https://survey.example.org` |
-| `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys |
+| `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys. **Or**, to let anyone create surveys without a key: leave it empty (`CREATION_KEY=`) and set `ALLOW_OPEN_CREATION=true`; then Turnstile is strongly recommended |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | the keys from step 1, or leave both empty |
 
 Leave `APP_VERSION` as it is; `deploy.sh` manages it.
@@ -186,7 +186,7 @@ After that, delete the private key file from your computer, or keep it in a pass
      `docker login ghcr.io` with a GitHub token that has only `read:packages`.
 4. Check that it works:
    - `https://survey.example.org/api/health` shows the deployed version (e.g. `"version":"1.0.0-main.1.e5bafb8"`);
-   - you can create a survey at `https://survey.example.org/new` with your `CREATION_KEY`.
+   - you can create a survey at `https://survey.example.org/new` (with your `CREATION_KEY`, if you set one).
 
 ## Day-to-day operations
 

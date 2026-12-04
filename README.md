@@ -24,7 +24,7 @@ No more hand-converting priorities into MATWA's number format.
   - Each name can submit **once**; names are compared case- and whitespace-insensitively.
   - Results are **private**, **public**, or protected by a **separate code**.
 - **Protected survey creation:**
-  - a creation key (`CREATION_KEY`);
+  - a creation key (`CREATION_KEY`), or open to anyone (`ALLOW_OPEN_CREATION=true`);
   - optional Cloudflare Turnstile;
   - rate limits and quotas.
 - **Languages:** German and English, switchable.

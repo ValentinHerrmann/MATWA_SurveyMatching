@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { extractMatching, parseMatching } from '@matwa/shared';
 import { readFileSync } from 'node:fs';
+import { loadConfig } from '../src/config';
 import { Client, createSurvey, createTestContext, json, openSurvey, ORIGIN, resultsClient, studentClient, studentSubmit, surveyBody, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
@@ -36,6 +37,16 @@ describe('survey creation', () => {
     const res = await c.post('/api/surveys', surveyBody(ctx, { creationKey: 'wrong' }));
     expect(res.status).toBe(403);
     expect((await json(res)).error.code).toBe('CREATION_KEY_INVALID');
+  });
+  it('allows anyone to create surveys when ALLOW_OPEN_CREATION is set', async () => {
+    ctx.close();
+    ctx = createTestContext({ env: { CREATION_KEY: '', ALLOW_OPEN_CREATION: 'true' } });
+    const c = new Client(ctx);
+    expect((await json(await c.get('/api/config'))).creationKeyRequired).toBe(false);
+    expect((await c.post('/api/surveys', surveyBody(ctx, { creationKey: '' }))).status).toBe(201);
+  });
+  it('refuses a config with both CREATION_KEY and ALLOW_OPEN_CREATION', () => {
+    expect(() => loadConfig({ PUBLIC_ORIGIN: ORIGIN, CREATION_KEY: 'test-creation-key-123', ALLOW_OPEN_CREATION: 'true' })).toThrow(/not both/);
   });
   it('rejects cross-origin requests', async () => {
     const c = new Client(ctx);
