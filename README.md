@@ -57,7 +57,9 @@ In the **Matching** tab:
 
 ## Deployment (Cloudflare → Caddy → Docker)
 
-Publishing a **GitHub release** (`v1.2.0`) runs the release workflow, which:
+Every **push to `main`** is deployed automatically once CI passes on that commit (version
+`1.0.0-main.<run>.<sha>`, tagged as `v…`). Publishing a **GitHub release** (`v1.2.0`) deploys a named
+version the same way. The release workflow:
 
 1. builds the Docker image;
 2. smoke-tests it;
@@ -69,7 +71,7 @@ VPS, `deploy/deploy.sh` pulls the pinned version, restarts the container, and wa
 `/api/health` reports the new version. Database migrations run automatically at startup, after a
 verified backup.
 
-**→ Step-by-step setup (Cloudflare, VPS, Caddy, deploy key, GitHub secrets, first release):
+**→ Step-by-step setup (Cloudflare, VPS, Caddy, deploy key, GitHub secrets, first deploy):
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 
 The guide also covers day-to-day operations: status, rollback, logs, lost admin credentials, and
