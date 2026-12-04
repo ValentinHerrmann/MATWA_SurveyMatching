@@ -19,7 +19,7 @@ export const notFound = () => new ApiError(404, 'NOT_FOUND', 'Not found');
 export const rateLimited = (retryAfter: number) =>
   new ApiError(429, 'RATE_LIMITED', 'Too many requests', { retryAfter }, { 'Retry-After': String(retryAfter) });
 
-export async function readJson<S extends z.ZodTypeAny>(c: Context, schema: S): Promise<z.infer<S>> {
+export async function readJson<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> {
   const ct = c.req.header('content-type') ?? '';
   if (!ct.toLowerCase().startsWith('application/json')) {
     throw new ApiError(415, 'BAD_REQUEST', 'Content-Type must be application/json');
