@@ -57,98 +57,32 @@ In the **Matching** tab:
 
 ## Deployment (Cloudflare → Caddy → Docker)
 
-Requirements: a VPS with Docker and Docker Compose, and Caddy installed on the host. The domain is
-proxied by Cloudflare.
+Publishing a **GitHub release** (`v1.2.0`) runs the release workflow, which:
 
-1. Clone the repository and create the configuration:
+1. builds the Docker image;
+2. smoke-tests it;
+3. pushes it to `ghcr.io/valentinherrmann/matwa_surveymatching`;
+4. deploys it to the VPS over SSH.
 
-   ```bash
-   git clone https://github.com/ValentinHerrmann/MATWA_SurveyMatching.git && cd MATWA_SurveyMatching
-   ```
+The SSH key used for the deploy is locked to a single command, so it can do nothing else. On the
+VPS, `deploy/deploy.sh` pulls the pinned version, restarts the container, and waits until
+`/api/health` reports the new version. Database migrations run automatically at startup, after a
+verified backup.
 
-   ```bash
-   cp .env.example .env
-   ```
+**→ Step-by-step setup (Cloudflare, VPS, Caddy, deploy key, GitHub secrets, first release):
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 
-   Edit `.env`:
-   - **at least:** `PUBLIC_ORIGIN` and `CREATION_KEY` (`openssl rand -base64 24`);
-   - **recommended:** `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`.
+The guide also covers day-to-day operations: status, rollback, logs, lost admin credentials, and
+backups. Copy `/opt/matwa/data` off the server regularly. A daily snapshot is written to
+`data/backups/`, but it lives on the same disk.
 
-2. Create the data directory. The container runs as uid 1000.
-
-   ```bash
-   mkdir -p data && sudo chown 1000:1000 data
-   ```
-
-3. Build and start:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-   The app listens on `127.0.0.1:3000` only. Check it with
-   `curl -s localhost:3000/api/health`.
-
-4. Configure Caddy: copy `Caddyfile.example` to `/etc/caddy/Caddyfile`, adjust the domain, and
-   `systemctl reload caddy`. Caddy trusts `CF-Connecting-IP` only from Cloudflare's IP ranges and
-   passes the client IP to the app as `X-Client-IP`. The rate limits depend on this.
-   - Optionally, firewall ports 80/443 to Cloudflare's IP ranges.
-   - In Cloudflare, set SSL/TLS to **Full (strict)**.
-
-5. Create a survey at `https://<your-domain>/new` using the creation key.
-
-### Upgrading
+To build and run the image locally instead of pulling it:
 
 ```bash
-git pull
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-Set `APP_VERSION` in `.env` to the new version, then:
-
-```bash
-docker compose up -d --build
-```
-
-On startup, the server backs up the database to `data/backups/pre-vX-to-vY-*.db`, verifies the
-backup, and applies pending migrations in a single transaction. If anything fails, nothing is
-changed and the container exits; check `docker compose logs app`. For the rollback procedure, see
-[docs/MIGRATIONS.md](docs/MIGRATIONS.md#restoring-a-backup-rollback).
-
-### Backups
-
-- `data/` contains everything:
-  - `app.db`: the SQLite database (WAL mode);
-  - `files/`: uploads;
-  - `secret`: the key used to hash IP addresses;
-  - `backups/`.
-- A consistent daily snapshot is written to `data/backups/daily-YYYY-MM-DD.db`. Setting
-  `DAILY_BACKUP_KEEP` controls how many are kept.
-- An on-demand snapshot:
-
-  ```bash
-  docker compose exec app node dist/cli.js backup
-  ```
-
-- **Copy `data/` off the server regularly**, e.g. with restic or rsync. Backups stored on the same
-  disk do not protect against losing that disk.
-
-### Operator commands
-
-```bash
-docker compose exec app node dist/cli.js migrate --status
-```
-
-```bash
-docker compose exec app node dist/cli.js migrate --dry-run
-```
-
-Use this when a lecturer lost the admin link or PIN; it prints new credentials:
-
-```bash
-docker compose exec app node dist/cli.js reset-admin <slug>
-```
-
-The `<slug>` is the part after `/s/` or `/a/` in a survey's URLs.
+Before running it, create `.env` from `.env.example` and the `data/` directory owned by uid 1000.
 
 ## Security and privacy notes
 

@@ -87,13 +87,23 @@ docker compose run --rm app node dist/cli.js migrate --dry-run
 
 There are no down migrations. To return to the previous version:
 
+On the VPS, as root (`data/` belongs to the container user, uid 1000):
+
 ```bash
-docker compose down
-cp data/app.db data/app.db.broken            # keep evidence
-cp data/backups/pre-v1-to-v2-<time>.db data/app.db
-rm -f data/app.db-wal data/app.db-shm
-# set APP_VERSION in .env back to the previously deployed version, then:
-docker compose up -d
+cd /opt/matwa && docker compose down
 ```
+
+```bash
+cp data/app.db data/app.db.broken && cp data/backups/pre-vX-to-vY-<time>.db data/app.db && rm -f data/app.db-wal data/app.db-shm && chown 1000:1000 data/app.db
+```
+
+Then deploy the previous version with **Actions → Release → Run workflow** (version e.g. `1.0.0`), or
+directly on the VPS:
+
+```bash
+/opt/matwa/deploy.sh deploy 1.0.0
+```
+
+`cat /opt/matwa/.previous-version` shows the version that ran before the last deploy.
 
 Uploaded files (`data/files/`) are never changed by migrations, so restoring the database is enough.

@@ -1,0 +1,206 @@
+# Deployment on a VPS
+
+How a deploy works:
+
+```
+GitHub release vX.Y.Z ──> GitHub Actions: build image, smoke test, push to ghcr.io
+                                         └─ SSH (locked-down key) ─> VPS: /opt/matwa/deploy.sh deploy X.Y.Z
+                                                                          ├─ docker compose pull + up -d
+                                                                          └─ wait until /api/health reports X.Y.Z
+Browser ─> Cloudflare (proxy, TLS) ─> Caddy on the VPS (:443) ─> container on 127.0.0.1:3000
+```
+
+The VPS never compiles anything. Each deploy is a pinned, smoke-tested image. The SSH key stored in
+GitHub can only run `deploy <version>` or `status`: no shell, no port forwarding.
+
+The setup below is done once and takes about 30 minutes. In all commands, replace
+`survey.example.org` with your domain and `vps.example.org` with your server.
+
+---
+
+## 1. Cloudflare
+
+1. **DNS:** create an `A` (and/or `AAAA`) record `survey.example.org` → your VPS IP, **proxied**
+   (orange cloud).
+2. **SSL/TLS → Overview:** set the encryption mode to **Full (strict)**.
+3. **SSL/TLS → Origin Server → Create Certificate:**
+   - Use the defaults (RSA, 15 years, hostname `survey.example.org`).
+   - Save the certificate as `origin.pem` and the private key as `origin-key.pem`. You need them in
+     step 4.
+4. **Optional but recommended, Turnstile → Add widget:**
+   - domain: `survey.example.org`;
+   - mode: Managed.
+   - Note the **site key** and the **secret key** for step 3.
+
+## 2. VPS: packages and deploy user
+
+On the VPS, as root (Debian/Ubuntu shown):
+
+```bash
+apt-get update && apt-get install -y ca-certificates curl
+```
+
+Install Docker Engine and the compose plugin (official convenience script; or follow docs.docker.com):
+
+```bash
+curl -fsSL https://get.docker.com | sh
+```
+
+Install Caddy: follow https://caddyserver.com/docs/install#debian-ubuntu-raspbian.
+
+Create a dedicated deploy user and the app directory:
+
+```bash
+useradd -m -s /bin/bash matwa-deploy
+```
+
+```bash
+usermod -aG docker matwa-deploy
+```
+
+```bash
+install -d -o matwa-deploy -g matwa-deploy -m 750 /opt/matwa
+```
+
+The container runs as uid 1000, so the data directory belongs to that uid:
+
+```bash
+install -d -o 1000 -g 1000 -m 750 /opt/matwa/data
+```
+
+> Membership in the `docker` group is effectively root on that machine. The forced command in
+> step 5 is what limits the GitHub key to deploys.
+
+## 3. VPS: app configuration
+
+```bash
+sudo -iu matwa-deploy
+```
+
+```bash
+cd /opt/matwa && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/deploy/deploy.sh && chmod 750 deploy.sh
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/.env.example -o .env && chmod 600 .env
+```
+
+Edit `/opt/matwa/.env` and set at least:
+
+| Variable | Value |
+|---|---|
+| `PUBLIC_ORIGIN` | `https://survey.example.org` |
+| `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | the keys from step 1, or leave both empty |
+
+Leave `APP_VERSION` as it is; `deploy.sh` manages it.
+
+## 4. VPS: Caddy
+
+As root:
+
+```bash
+install -m 640 -o root -g caddy origin.pem origin-key.pem /etc/caddy/
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/Caddyfile.example -o /etc/caddy/Caddyfile
+```
+
+Edit `/etc/caddy/Caddyfile`:
+- replace `survey.example.org` with your domain;
+- uncomment the line `tls /etc/caddy/origin.pem /etc/caddy/origin-key.pem`.
+
+Then validate and reload:
+
+```bash
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+```
+
+Optional hardening: allow ports 80/443 only from Cloudflare's IP ranges
+(https://www.cloudflare.com/ips/), e.g. with `ufw`, and keep SSH open for yourself and GitHub.
+
+## 5. Deploy key (GitHub → VPS)
+
+On **your computer**, generate a key pair used only for deploys:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C github-deploy-matwa -f matwa-deploy
+```
+
+On the **VPS**, as `matwa-deploy`, authorize the public key **with a forced command**. Paste the
+content of `matwa-deploy.pub` where indicated:
+
+```bash
+install -d -m 700 ~/.ssh && echo 'command="/opt/matwa/deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty PASTE_PUBLIC_KEY_HERE' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+```
+
+Back on your computer, test the key (it should print `configured:` and `health: unreachable`; a
+shell must **not** open):
+
+```bash
+ssh -i matwa-deploy matwa-deploy@vps.example.org status
+```
+
+Record the server's host key for GitHub:
+
+```bash
+ssh-keyscan -t ed25519 vps.example.org
+```
+
+## 6. GitHub settings
+
+In the repository: **Settings → Environments → New environment** `production`.
+- Optional: add yourself under **Required reviewers** if every deploy should wait for your approval.
+- Add these **environment secrets**:
+
+| Secret | Value |
+|---|---|
+| `DEPLOY_HOST` | `vps.example.org` (or the IP) |
+| `DEPLOY_USER` | `matwa-deploy` |
+| `DEPLOY_SSH_KEY` | full content of the private key file `matwa-deploy` (including the BEGIN/END lines) |
+| `DEPLOY_KNOWN_HOSTS` | the output line(s) of `ssh-keyscan` above |
+| `DEPLOY_PORT` | only if SSH is not on port 22 |
+
+After that, delete the private key file from your computer, or keep it in a password manager.
+
+## 7. First release
+
+1. Merge the pull request into `main`.
+2. Go to **Releases → Draft a new release**.
+   - **Choose a tag:** type `v1.0.0` and select "Create new tag on publish".
+   - **Target:** `main`.
+   - Click **Publish release**.
+3. Open **Actions → Release**. Job `image` builds, smoke-tests and pushes
+   `ghcr.io/valentinherrmann/matwa_surveymatching:1.0.0`; job `deploy` then runs `deploy.sh` over SSH.
+4. **Only the first time:** the new package is private by default. Open the repository → **Packages** →
+   `matwa_surveymatching` → **Package settings** → **Change visibility → Public**. Then click
+   **Re-run failed jobs** if the deploy job failed on `docker compose pull`.
+   - Alternative if you want a private package: on the VPS, as `matwa-deploy`, run
+     `docker login ghcr.io` with a GitHub token that has only `read:packages`.
+5. Check that it works:
+   - `https://survey.example.org/api/health` shows `"version":"1.0.0"`;
+   - you can create a survey at `https://survey.example.org/new` with your `CREATION_KEY`.
+
+## Day-to-day operations
+
+| Task | How |
+|---|---|
+| **Deploy a new version** | Publish a new release (`v1.1.0`, …). Database migrations run automatically after a verified backup. |
+| **Status** | `ssh -i matwa-deploy matwa-deploy@vps.example.org status` |
+| **Redeploy or roll back (no migrations in between)** | Actions → Release → **Run workflow** → version `1.0.0` |
+| **Roll back across a migration** | Restore the pre-migration backup first; see [MIGRATIONS.md](MIGRATIONS.md#restoring-a-backup-rollback). The old version refuses to start on a newer database, so nothing breaks silently. |
+| **Logs** | On the VPS: `cd /opt/matwa && docker compose logs -f app` |
+| **Lost admin link/PIN** | On the VPS: `cd /opt/matwa && docker compose exec app node dist/cli.js reset-admin <slug>` |
+| **Manual backup** | `docker compose exec app node dist/cli.js backup` (daily snapshots happen automatically) |
+| **Off-site backups** | Copy `/opt/matwa/data` (database, uploads, `secret`) off the server regularly, e.g. with restic. |
+| **Update deploy.sh** | Download it again from `main` into `/opt/matwa`, as in step 3. |
+
+## Why not "git pull + build over SSH"?
+
+- **Build load:** building runs Vite and compiles a native SQLite module. That is slow on a small
+  VPS and needs about 1 GB of RAM.
+- **Reproducible rollbacks:** a rollback only works reliably if the exact image of the old version
+  still exists.
+- **Tested artifact:** here the image is smoke-tested in CI before it reaches the server, and the
+  server only needs Docker plus one script. The GitHub key can do nothing but deploy.

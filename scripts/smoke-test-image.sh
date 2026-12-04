@@ -8,6 +8,8 @@ expected="${2:-}"
 name="smoke-$$"
 data="$(mktemp -d)"
 port=3999
+# The data dir belongs to the container user (uid 1000); inspect it as root where possible.
+as_root() { if sudo -n true 2>/dev/null; then sudo "$@"; else "$@"; fi; }
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; sudo rm -rf "$data" 2>/dev/null || rm -rf "$data" || true; }
 trap cleanup EXIT
 
@@ -35,7 +37,8 @@ user="$(docker inspect -f '{{.Config.User}}' "$name")"
 
 docker stop -t 30 "$name" >/dev/null
 docker logs "$name" 2>&1 | grep -q shutdown.done || { echo "No clean shutdown:"; docker logs "$name"; exit 1; }
-if [[ -s "$data/app.db-wal" ]]; then echo "WAL not checkpointed on shutdown"; exit 1; fi
-[[ -f "$data/app.db" ]] || { echo "Database not created"; exit 1; }
+as_root test -f "$data/app.db" || { echo "Database not created"; as_root ls -la "$data"; exit 1; }
+if as_root test -s "$data/app.db-wal"; then echo "WAL not checkpointed on shutdown"; exit 1; fi
+as_root test -f "$data/secret" || { echo "Secret not created"; exit 1; }
 docker image ls "$image"
 echo "smoke test: ok"
