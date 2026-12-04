@@ -56,7 +56,7 @@
   <details class="text-sm">
     <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('share.leaked')}</summary>
     <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('share.leakedHint')}</p>
-    <button class="btn-secondary btn-sm mt-2" disabled={act.busy} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
+    <button class="btn-secondary btn-sm mt-2" disabled={act.busy || survey.demo} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
       {which === 'survey' ? t('overview.rotateStudent') : t('overview.rotateResults')}
     </button>
   </details>

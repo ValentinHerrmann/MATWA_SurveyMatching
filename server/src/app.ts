@@ -6,6 +6,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { ApiErrorBody } from '@matwa/shared';
 import type { AppDeps } from './deps';
 import { ApiError } from './http';
+import { demoGuard } from './demo/guard';
 import { registerAdminRoutes } from './routes/admin';
 import { registerCreateRoutes } from './routes/create';
 import { registerFileRoutes } from './routes/files';
@@ -83,6 +84,9 @@ export function createApp(deps: AppDeps): Hono {
     if (c.req.method === 'PUT' && /^\/api\/admin\/[^/]+\/files$/.test(c.req.path)) return next();
     return jsonLimit(c, next);
   });
+
+  // The demo surveys are read-only.
+  app.use('/api/*', demoGuard(deps));
 
   registerCreateRoutes(app, deps);
   registerAdminRoutes(app, deps);

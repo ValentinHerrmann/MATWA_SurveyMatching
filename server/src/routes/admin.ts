@@ -29,6 +29,7 @@ import {
 import { hashPin, randomPin, randomToken, verifyPin } from '../auth';
 import { nameTag, seal } from '../crypto';
 import { immediate } from '../db/open';
+import { isDemoSlug } from '../demo/registry';
 import type { AppDeps } from '../deps';
 import { ApiError, notFound, parseId, rateLimited, readJson } from '../http';
 import {
@@ -159,6 +160,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(429, 'LOCKED', 'Too many wrong PINs', { retryAfter: ra }, { 'Retry-After': String(ra) });
     }
     const { ok, needsRehash } = verifyPin(body.pin, survey.pin_hash);
+    // The demo's PIN is public; counting failures would only let anyone lock visitors out.
+    if (!ok && isDemoSlug(db, survey.slug)) throw unauthorized;
     if (!ok) {
       const fails = survey.pin_fail_count + 1;
       if (fails >= LIMITS.pinMaxFails) {

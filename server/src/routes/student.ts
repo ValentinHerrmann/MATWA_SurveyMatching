@@ -13,6 +13,7 @@ import {
 } from '@matwa/shared';
 import { nameTag } from '../crypto';
 import { immediate } from '../db/open';
+import { demoAccessCode } from '../demo/registry';
 import type { AppDeps } from '../deps';
 import { ApiError, notFound, rateLimited, readJson } from '../http';
 import {
@@ -101,6 +102,10 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
       // Only for students who unlocked the survey: the student link alone must not open the results.
       resultsLinkKey: resultsAvailable && info && keys ? info.resultsLinkKey : null,
       unlocked: keys !== null,
+      demo: (() => {
+        const accessCode = demoAccessCode(db, survey.slug);
+        return accessCode ? { accessCode } : null;
+      })(),
     };
     return c.json(body);
   });
@@ -109,7 +114,8 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
     const { code } = await readJson(c, codeSchema);
     const survey = loadSurvey(deps, c.req.param('slug'));
     const linkKey = linkKeyOf(c);
-    const ks = checkCode(deps, clientIp(c, deps.config), survey, 'access', () => unlockStudent(survey, linkKey, code.trim()));
+    // The demo's access code is public: no survey-wide lock that anyone could trigger.
+    const ks = checkCode(deps, clientIp(c, deps.config), survey, 'access', () => unlockStudent(survey, linkKey, code.trim()), demoAccessCode(db, survey.slug) === null);
     startAccessSession(c, deps, survey, 'student', ks);
     return c.body(null, 204);
   });
@@ -145,6 +151,7 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
               files: files.filter((f) => f.row.project_id === p.id).map(fileDto),
             })),
       files: files.filter((f) => f.row.project_id === null).map(fileDto),
+      demo: demoAccessCode(db, survey.slug) !== null,
     };
     return c.json(body);
   });

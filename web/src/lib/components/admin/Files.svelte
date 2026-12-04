@@ -84,6 +84,7 @@
   <section class="space-y-4">
     <div class="section-head"><h2 class="section-title">{t('files.upload')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('files.intro')}</p>
+    {#if survey.demo}<p class="alert-info">{t('demo.filesReadonly')}</p>{:else}
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
         <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="vis">{t('files.visibility')}</label><InfoTip label={t('help.visibility')} text={t('help.visibilityText')} /></span>
@@ -115,6 +116,7 @@
       <button type="button" class="btn-secondary btn-sm" onclick={() => input?.click()}>{t('files.choose')}</button>
       <input bind:this={input} type="file" multiple class="hidden" onchange={onPick} aria-label={t('files.upload')} />
     </div>
+    {/if}
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
     {#each queue as q, i (i)}
       <div class="text-sm">
@@ -159,20 +161,20 @@
                 </td>
                 <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-500 tabular-nums">{formatBytes(f.size)}</td>
                 <td class="px-3 py-1.5">
-                  <select class="input w-auto max-w-56 py-1" value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
+                  <select class="input w-auto max-w-56 py-1" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
                     <option value="">{t('files.wholeSurvey')}</option>
                     {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
                   </select>
                 </td>
                 <td class="px-3 py-1.5">
-                  <select class="input w-auto py-1" value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
+                  <select class="input w-auto py-1" disabled={survey.demo} value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
                     <option value="both">{t('files.vis.both')}</option>
                     <option value="survey_page">{t('files.vis.survey_page')}</option>
                     <option value="results">{t('files.vis.results')}</option>
                   </select>
                 </td>
                 <td class="px-3 py-1.5">
-                  <div class="flex justify-end gap-1">
+                  <div class="flex justify-end gap-1" class:hidden={survey.demo}>
                     <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
                     <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
                   </div>

@@ -23,6 +23,8 @@
     goto,
   }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto; goto: (s: Section) => void } = $props();
   const active = $derived(survey.projects.filter((p) => !p.withdrawn).length);
+  /** The demo survey: options can be opened and looked at, not changed. */
+  const ro = $derived(survey.demo);
   let importOpen = $state(false);
   let importProgress = $state<string | null>(null);
   let importFailed = $state<{ name: string; code: string }[]>([]);
@@ -77,7 +79,7 @@
   function openEdit(p: ProjectDto) {
     originalMd = p.descriptionMd;
     editing = { id: p.id, title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity };
-    preview = false;
+    preview = ro;
     editOpen = true;
   }
 
@@ -196,7 +198,7 @@
       {#if active && survey.effectiveState === 'draft'}
         <button class="btn-primary btn-lg" onclick={() => goto('collect')}>{t('options.next')} →</button>
       {/if}
-      <button class="link" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>
+      {#if !ro}<button class="link" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
       {#if survey.projects.length}<ExportMenu items={exportItems} size="sm" align="left" />{/if}
     {/snippet}
   </StepIntro>
@@ -233,10 +235,12 @@
               <td class="px-3 py-2 align-top">
                 <div class="flex items-center gap-0.5 text-sm">
                   <span class="w-5 text-neutral-400 tabular-nums">{idx + 1}</span>
+                  {#if !ro}
                   <span class="flex flex-col">
                     <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
                     <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
                   </span>
+                  {/if}
                 </div>
               </td>
               <td class="max-w-md px-3 py-2">
@@ -251,18 +255,20 @@
                   max="1000"
                   class="input w-20 py-1"
                   value={p.capacity}
-                  disabled={act.busy}
+                  disabled={act.busy || ro}
                   aria-label={t('projects.capacityOf', { title: p.title })}
                   onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
               <td class="px-3 py-2 text-sm">
-                <button class="link" onclick={() => openEdit(p)}>{fileCount(p.id) ? t('projects.files', { n: fileCount(p.id) }) : t('options.addAttachment')}</button>
+                {#if fileCount(p.id) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p.id) ? t('projects.files', { n: fileCount(p.id) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400">–</span>{/if}
               </td>
               <td class="px-3 py-2">
                 <div class="flex flex-wrap justify-end gap-x-4 gap-y-1">
-                  <button class="link" onclick={() => openEdit(p)}>{t('common.edit')}</button>
-                  {#if p.withdrawn}
+                  <button class="link" onclick={() => openEdit(p)}>{ro ? t('common.details') : t('common.edit')}</button>
+                  {#if ro}
+                    <!-- read-only demo -->
+                  {:else if p.withdrawn}
                     <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
                   {:else if p.referenced}
                     <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
@@ -273,6 +279,7 @@
               </td>
             </tr>
           {/each}
+          {#if !ro}
           <tr class="bg-neutral-50/70 dark:bg-neutral-950/40">
             <td class="px-3 py-2 text-neutral-400">{survey.projects.length + 1}</td>
             <td class="px-3 py-2" colspan="4">
@@ -284,6 +291,7 @@
               </form>
             </td>
           </tr>
+          {/if}
         </tbody>
       </table>
     </div>
@@ -291,8 +299,8 @@
   </section>
 </div>
 
-<Modal bind:open={editOpen} title={editing.id === null ? t('create.addProject') : t('projects.edit')} wide>
-  <div class="space-y-3">
+<Modal bind:open={editOpen} title={editing.id === null ? t('create.addProject') : ro ? editing.title : t('projects.edit')} wide>
+  <fieldset class="space-y-3" disabled={ro}>
     <div>
       <label class="label" for="pt">{t('field.projectTitle')}</label>
       <input id="pt" class="input" bind:value={editing.title} maxlength="200" />
@@ -304,7 +312,7 @@
     <div>
       <div class="flex items-center justify-between">
         <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="pd">{t('field.projectDescription')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
-        <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
+        {#if !ro}<button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>{/if}
       </div>
       {#if preview}<Markdown source={editing.descriptionMd || '—'} />{/if}
       <!-- Stays mounted during preview so running uploads still land in the text. -->
@@ -323,26 +331,28 @@
             {#each editFiles as f (f.uuid)}
               <li class="flex items-center justify-between gap-3 py-1.5">
                 <span class="truncate">{f.filename} <span class="text-neutral-500">· {formatBytes(f.size)}</span></span>
-                <button class="link !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>
+                {#if !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>{/if}
               </li>
             {/each}
           </ul>
         {/if}
-        <button type="button" class="btn-secondary btn-sm" disabled={attach.busy} onclick={() => attachInput?.click()}>+ {t('options.addAttachment')}</button>
-        {#if attachProgress}<span class="ml-2 text-sm" role="status">{attachProgress}</span>{/if}
-        <p class="hint">{t('options.attachHint')}</p>
+        {#if !ro}
+          <button type="button" class="btn-secondary btn-sm" disabled={attach.busy} onclick={() => attachInput?.click()}>+ {t('options.addAttachment')}</button>
+          {#if attachProgress}<span class="ml-2 text-sm" role="status">{attachProgress}</span>{/if}
+          <p class="hint">{t('options.attachHint')}</p>
+        {:else if !editFiles.length}<p class="text-sm text-neutral-500">–</p>{/if}
       {/if}
       <input bind:this={attachInput} type="file" multiple class="hidden" onchange={addAttachments} aria-label={t('options.addAttachment')} />
       {#if attach.error}<p class="alert-error mt-2">{attach.error}</p>{/if}
     </div>
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
-  </div>
+  </fieldset>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{editing.id === null ? t('common.cancel') : t('common.close')}</button>
     {#if editing.id === null}
       <button class="btn-secondary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
     {/if}
-    <button class="btn-primary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>
+    {#if !ro}<button class="btn-primary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

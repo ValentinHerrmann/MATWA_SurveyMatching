@@ -1,0 +1,80 @@
+{
+  "instanceText": "28 7 1\n1: 3 5 2\n2: 7 3 2 5\n3: 7 3 4\n4: 1 3 2\n5: 2 1 7 3\n6: 4 2 5\n7: 7 3\n8: 6 7 3 1\n9: 1 3 2 5\n10: 3 4 1\n11: 5 3\n12: 1 3 2\n13: 2 1 7\n14: 3 2 4\n15: 1 7 6 2\n16: 2 3 1\n17: 1 6 4\n18: 2 6 1 3\n19: 1 4 2 5\n20: 1 3 7 2\n21: 1 3 2 5\n22: 1 3 5 2\n23: 3 1 2 5\n24: 6 2\n25: 4 1\n26: 1 5\n27: 1 3 6 2\n28: 2 1 6\n1: 30: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28\n1: 4: 1\n2: 4: 1\n3: 4: 1\n4: 5: 1\n5: 4: 1\n6: 5: 1\n7: 4: 1\n",
+  "results": [
+    {
+      "algorithm": "Stable (Student Optimal)",
+      "text": "Student 1 matched with project 3, supervised by Lecturer 1\nStudent 2 matched with project 7, supervised by Lecturer 1\nStudent 3 matched with project 7, supervised by Lecturer 1\nStudent 4 matched with project 1, supervised by Lecturer 1\nStudent 5 matched with project 2, supervised by Lecturer 1\nStudent 6 matched with project 4, supervised by Lecturer 1\nStudent 7 matched with project 7, supervised by Lecturer 1\nStudent 8 matched with project 6, supervised by Lecturer 1\nStudent 9 matched with project 1, supervised by Lecturer 1\nStudent 10 matched with project 3, supervised by Lecturer 1\nStudent 11 matched with project 5, supervised by Lecturer 1\nStudent 12 matched with project 1, supervised by Lecturer 1\nStudent 13 matched with project 2, supervised by Lecturer 1\nStudent 14 matched with project 3, supervised by Lecturer 1\nStudent 15 matched with project 1, supervised by Lecturer 1\nStudent 16 matched with project 2, supervised by Lecturer 1\nStudent 17 matched with project 6, supervised by Lecturer 1\nStudent 18 matched with project 2, supervised by Lecturer 1\nStudent 19 matched with project 4, supervised by Lecturer 1\nStudent 20 matched with project 3, supervised by Lecturer 1\nStudent 21 matched with project 5, supervised by Lecturer 1\nStudent 22 matched with project 5, supervised by Lecturer 1\nStudent 23 matched with project 5, supervised by Lecturer 1\nStudent 24 matched with project 6, supervised by Lecturer 1\nStudent 25 matched with project 4, supervised by Lecturer 1\nStudent 27 matched with project 6, supervised by Lecturer 1\nStudent 28 matched with project 6, supervised by Lecturer 1\n",
+      "stats": {
+        "Profile (Lecturer)": "(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1)",
+        "Size": "27",
+        "Cost (Student)": "42",
+        "Profile Position": "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)",
+        "Cost (Lecturer)": "380",
+        "Cost (Total)": "422",
+        "Profile (Student)": "(19, 3, 3, 2)"
+      }
+    },
+    {
+      "algorithm": "Stable (Lecturer Optimal)",
+      "text": "Student 1 matched with project 3, supervised by Lecturer 1\nStudent 2 matched with project 7, supervised by Lecturer 1\nStudent 3 matched with project 7, supervised by Lecturer 1\nStudent 4 matched with project 1, supervised by Lecturer 1\nStudent 5 matched with project 2, supervised by Lecturer 1\nStudent 6 matched with project 4, supervised by Lecturer 1\nStudent 7 matched with project 7, supervised by Lecturer 1\nStudent 8 matched with project 6, supervised by Lecturer 1\nStudent 9 matched with project 1, supervised by Lecturer 1\nStudent 10 matched with project 3, supervised by Lecturer 1\nStudent 11 matched with project 5, supervised by Lecturer 1\nStudent 12 matched with project 1, supervised by Lecturer 1\nStudent 13 matched with project 2, supervised by Lecturer 1\nStudent 14 matched with project 3, supervised by Lecturer 1\nStudent 15 matched with project 1, supervised by Lecturer 1\nStudent 16 matched with project 2, supervised by Lecturer 1\nStudent 17 matched with project 6, supervised by Lecturer 1\nStudent 18 matched with project 2, supervised by Lecturer 1\nStudent 19 matched with project 4, supervised by Lecturer 1\nStudent 20 matched with project 3, supervised by Lecturer 1\nStudent 21 matched with project 5, supervised by Lecturer 1\nStudent 22 matched with project 5, supervised by Lecturer 1\nStudent 23 matched with project 5, supervised by Lecturer 1\nStudent 24 matched with project 6, supervised by Lecturer 1\nStudent 25 matched with project 4, supervised by Lecturer 1\nStudent 27 matched with project 6, supervised by Lecturer 1\nStudent 28 matched with project 6, supervised by Lecturer 1\n",
+      "stats": {
+        "Profile (Lecturer)": "(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1)",
+        "Size": "27",
+        "Cost (Student)": "42",
+        "Profile Position": "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)",
+        "Cost (Lecturer)": "380",
+        "Cost (Total)": "422",
+        "Profile (Student)": "(19, 3, 3, 2)"
+      }
+    },
+    {
+      "algorithm": "Generous (1-sided preferences)",
+      "text": "Student 1 matched with project 5, supervised by Lecturer 1\nStudent 2 matched with project 7, supervised by Lecturer 1\nStudent 3 matched with project 7, supervised by Lecturer 1\nStudent 4 matched with project 1, supervised by Lecturer 1\nStudent 5 matched with project 2, supervised by Lecturer 1\nStudent 6 matched with project 4, supervised by Lecturer 1\nStudent 7 matched with project 7, supervised by Lecturer 1\nStudent 8 matched with project 6, supervised by Lecturer 1\nStudent 9 matched with project 1, supervised by Lecturer 1\nStudent 10 matched with project 4, supervised by Lecturer 1\nStudent 11 matched with project 5, supervised by Lecturer 1\nStudent 12 matched with project 1, supervised by Lecturer 1\nStudent 13 matched with project 2, supervised by Lecturer 1\nStudent 14 matched with project 3, supervised by Lecturer 1\nStudent 15 matched with project 7, supervised by Lecturer 1\nStudent 16 matched with project 2, supervised by Lecturer 1\nStudent 17 matched with project 6, supervised by Lecturer 1\nStudent 18 matched with project 6, supervised by Lecturer 1\nStudent 19 matched with project 4, supervised by Lecturer 1\nStudent 20 matched with project 1, supervised by Lecturer 1\nStudent 21 matched with project 3, supervised by Lecturer 1\nStudent 22 matched with project 5, supervised by Lecturer 1\nStudent 23 matched with project 3, supervised by Lecturer 1\nStudent 24 matched with project 6, supervised by Lecturer 1\nStudent 25 matched with project 4, supervised by Lecturer 1\nStudent 26 matched with project 5, supervised by Lecturer 1\nStudent 27 matched with project 3, supervised by Lecturer 1\nStudent 28 matched with project 2, supervised by Lecturer 1\n",
+      "stats": {
+        "Profile (Lecturer)": "(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)",
+        "Size": "28",
+        "Cost (Student)": "39",
+        "Profile Position": "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)",
+        "Cost (Lecturer)": "406",
+        "Cost (Total)": "445",
+        "Profile (Student)": "(18, 9, 1)"
+      }
+    },
+    {
+      "algorithm": "Cost-Optimal (1-sided preferences)",
+      "text": "Student 1 matched with project 3, supervised by Lecturer 1\nStudent 2 matched with project 7, supervised by Lecturer 1\nStudent 3 matched with project 7, supervised by Lecturer 1\nStudent 4 matched with project 1, supervised by Lecturer 1\nStudent 5 matched with project 2, supervised by Lecturer 1\nStudent 6 matched with project 4, supervised by Lecturer 1\nStudent 7 matched with project 7, supervised by Lecturer 1\nStudent 8 matched with project 6, supervised by Lecturer 1\nStudent 9 matched with project 1, supervised by Lecturer 1\nStudent 10 matched with project 4, supervised by Lecturer 1\nStudent 11 matched with project 5, supervised by Lecturer 1\nStudent 12 matched with project 1, supervised by Lecturer 1\nStudent 13 matched with project 2, supervised by Lecturer 1\nStudent 14 matched with project 3, supervised by Lecturer 1\nStudent 15 matched with project 7, supervised by Lecturer 1\nStudent 16 matched with project 2, supervised by Lecturer 1\nStudent 17 matched with project 6, supervised by Lecturer 1\nStudent 18 matched with project 6, supervised by Lecturer 1\nStudent 19 matched with project 4, supervised by Lecturer 1\nStudent 20 matched with project 1, supervised by Lecturer 1\nStudent 21 matched with project 3, supervised by Lecturer 1\nStudent 22 matched with project 5, supervised by Lecturer 1\nStudent 23 matched with project 3, supervised by Lecturer 1\nStudent 24 matched with project 6, supervised by Lecturer 1\nStudent 25 matched with project 4, supervised by Lecturer 1\nStudent 26 matched with project 5, supervised by Lecturer 1\nStudent 27 matched with project 6, supervised by Lecturer 1\nStudent 28 matched with project 2, supervised by Lecturer 1\n",
+      "stats": {
+        "Profile (Lecturer)": "(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)",
+        "Size": "28",
+        "Cost (Student)": "39",
+        "Profile Position": "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)",
+        "Cost (Lecturer)": "406",
+        "Cost (Total)": "445",
+        "Profile (Student)": "(19, 7, 2)"
+      }
+    },
+    {
+      "algorithm": "Greedy (1-sided preferences)",
+      "text": "Student 1 matched with project 3, supervised by Lecturer 1\nStudent 2 matched with project 7, supervised by Lecturer 1\nStudent 3 matched with project 7, supervised by Lecturer 1\nStudent 4 matched with project 1, supervised by Lecturer 1\nStudent 5 matched with project 2, supervised by Lecturer 1\nStudent 6 matched with project 4, supervised by Lecturer 1\nStudent 7 matched with project 7, supervised by Lecturer 1\nStudent 8 matched with project 6, supervised by Lecturer 1\nStudent 9 matched with project 1, supervised by Lecturer 1\nStudent 10 matched with project 3, supervised by Lecturer 1\nStudent 11 matched with project 5, supervised by Lecturer 1\nStudent 12 matched with project 1, supervised by Lecturer 1\nStudent 13 matched with project 2, supervised by Lecturer 1\nStudent 14 matched with project 3, supervised by Lecturer 1\nStudent 15 matched with project 7, supervised by Lecturer 1\nStudent 16 matched with project 2, supervised by Lecturer 1\nStudent 17 matched with project 6, supervised by Lecturer 1\nStudent 18 matched with project 6, supervised by Lecturer 1\nStudent 19 matched with project 4, supervised by Lecturer 1\nStudent 20 matched with project 1, supervised by Lecturer 1\nStudent 21 matched with project 5, supervised by Lecturer 1\nStudent 22 matched with project 5, supervised by Lecturer 1\nStudent 23 matched with project 3, supervised by Lecturer 1\nStudent 24 matched with project 6, supervised by Lecturer 1\nStudent 25 matched with project 4, supervised by Lecturer 1\nStudent 26 matched with project 5, supervised by Lecturer 1\nStudent 27 matched with project 6, supervised by Lecturer 1\nStudent 28 matched with project 2, supervised by Lecturer 1\n",
+      "stats": {
+        "Profile (Lecturer)": "(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)",
+        "Size": "28",
+        "Cost (Student)": "40",
+        "Profile Position": "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)",
+        "Cost (Lecturer)": "406",
+        "Cost (Total)": "446",
+        "Profile (Student)": "(20, 5, 2, 1)"
+      }
+    }
+  ],
+  "manual": [
+    {
+      "name": "David Kowalski",
+      "option": "C"
+    },
+    {
+      "name": "Mia Schulz",
+      "option": "E"
+    }
+  ]
+}

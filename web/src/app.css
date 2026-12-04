@@ -95,7 +95,7 @@
 }
 
 @utility input {
-  @apply block w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950;
+  @apply block w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 disabled:cursor-default disabled:bg-neutral-100 disabled:text-neutral-700 dark:disabled:bg-neutral-900 dark:disabled:text-neutral-300;
 }
 
 @utility label {

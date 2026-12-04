@@ -97,6 +97,29 @@ as entered by you. The import is a single request (`POST /api/admin/:slug/submis
 
 CSV cells that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheets do not run them as formulas.
 
+## Demo survey
+
+The home page offers **Try the demo** (`/demo`): a filled-in example survey that opens straight in the teacher view,
+marked with a *Demo* banner on every page. It is **read-only**: the server answers every change to it with
+`403 DEMO_READONLY`, and the UI hides or disables the controls that would change something. Visitors can also try the
+student view (the access code is shown); their answer is not saved, but they see the confirmation students get.
+
+It shows as much as one survey can: options with Markdown descriptions, an embedded picture, PDF and Markdown
+attachments, a withdrawn option, survey files with each visibility, 28 answers (with comments, some imported from paper
+forms, two unlocked), and six allocations. The rankings are built so that MATWA's algorithms disagree without a clear
+winner: *Greedy* (recommended) gives the most first choices but sends one student to their 4th choice, *Generous* sends
+nobody below a 3rd choice but gives fewer first choices, *Cost-optimal* lies in between, the lottery-based *Stable*
+algorithms leave one student without a place, and a manual adjustment of the Greedy result fixes the 4th choice by hand.
+
+- There is one demo survey per UI language (German and English). The server creates them at startup and renews them a
+  week before their deadline, so the demo always shows a running survey; old ones are deleted. Their credentials are
+  public on purpose (`GET /api/demo?lang=de|en`) and stored in the `meta` table.
+- Wrong PINs and access codes never lock the demo, so nobody can lock other visitors out.
+- `DEMO_SURVEY=false` turns it off and deletes the demo surveys.
+- The content is in `server/src/demo/content.ts`. The MATWA results are stored in `server/src/demo/matwa.json`, so
+  startup does not call MATWA. After changing options, capacities or rankings, run `pnpm --filter ./server run demo:matwa`
+  (calls MATWA) and bump `DEMO_CONTENT_VERSION`; a unit test fails while the stored results do not match the content.
+
 ## Imprint and privacy notice
 
 `/impressum` and `/datenschutz` render the texts in `web/src/lib/legal.ts` (German, binding; English translation).

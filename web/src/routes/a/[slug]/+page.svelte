@@ -6,6 +6,7 @@
   import { api, ApiError } from '$lib/api';
   import { formatDate } from '$lib/format';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import DemoBanner from '$components/DemoBanner.svelte';
   import StateBadge from '$components/StateBadge.svelte';
   import StepBar from '$components/admin/StepBar.svelte';
   import Projects from '$components/admin/Projects.svelte';
@@ -15,7 +16,7 @@
   import Publish from '$components/admin/Publish.svelte';
   import Settings from '$components/admin/Settings.svelte';
   import { currentStep, sectionFromParam, type Section } from '$components/admin/sections';
-  import { adminCredsFromHash } from '$lib/links';
+  import { adminCredsFromHash, studentLink } from '$lib/links';
 
   const slug = $derived(page.params.slug ?? '');
   // The slug never changes while this page is mounted (a different survey is a full navigation).
@@ -158,6 +159,7 @@
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
   <div class="mx-auto max-w-6xl space-y-6">
+    {#if survey.demo}<DemoBanner view="admin" studentHref={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} accessCode={survey.accessCode} />{/if}
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <div class="min-w-0">
         <h1 class="text-3xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
@@ -182,7 +184,7 @@
       </nav>
     </header>
 
-    {#if expiresSoon}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale, survey.timezone) })}</p>{/if}
+    {#if expiresSoon && !survey.demo}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale, survey.timezone) })}</p>{/if}
 
     <StepBar {survey} allocations={data.allocations} current={tab} {due} goto={selectTab} />
 

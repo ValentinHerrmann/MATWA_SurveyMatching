@@ -3,6 +3,7 @@ import { createSurveySchema, DAY_MS, MAX_EXPIRY_DAYS, MAX_PROJECTS, cleanDisplay
 import { hashPin, hmacHex, randomPin, randomSlug, randomToken, safeEqual } from '../auth';
 import { APP_VERSION } from '../config';
 import { immediate } from '../db/open';
+import { demoFor } from '../demo/registry';
 import type { AppDeps } from '../deps';
 import { ApiError, rateLimited, readJson } from '../http';
 import { clientIp, LIMITS } from '../security';
@@ -50,8 +51,16 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
         maxFilesPerSurvey: cfg.maxFilesPerSurvey,
       },
       version: APP_VERSION,
+      demo: cfg.demoSurvey && demoFor(deps.db, undefined) !== null,
     };
     return c.json(body);
+  });
+
+  /** Credentials of the read-only demo survey in the asked language (see demo/). */
+  app.get('/api/demo', (c) => {
+    const demo = deps.config.demoSurvey ? demoFor(deps.db, c.req.query('lang')) : null;
+    if (!demo) throw new ApiError(404, 'NOT_FOUND', 'No demo survey available');
+    return c.json(demo);
   });
 
   app.post('/api/surveys', async (c) => {
