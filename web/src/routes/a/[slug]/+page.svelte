@@ -1,19 +1,30 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import type { AdminSurveyDto, PublicConfigDto } from '@matwa/shared';
+  import type { PublicConfigDto } from '@matwa/shared';
+  import { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
-  import { t, tError, type MessageKey } from '$lib/i18n/index.svelte';
+  import { formatDate } from '$lib/format';
+  import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import StateBadge from '$components/StateBadge.svelte';
+  import Modal from '$components/Modal.svelte';
+  import AdminNav from '$components/admin/AdminNav.svelte';
+  import NextStep from '$components/admin/NextStep.svelte';
+  import SharePanel from '$components/admin/SharePanel.svelte';
   import Overview from '$components/admin/Overview.svelte';
   import Projects from '$components/admin/Projects.svelte';
   import Files from '$components/admin/Files.svelte';
   import Submissions from '$components/admin/Submissions.svelte';
   import Matching from '$components/admin/Matching.svelte';
+  import Results from '$components/admin/Results.svelte';
   import Settings from '$components/admin/Settings.svelte';
+  import { isSection, type Section } from '$components/admin/sections';
 
   const slug = $derived(page.params.slug ?? '');
-  let survey = $state<AdminSurveyDto | null>(null);
+  // The slug never changes while this page is mounted (a different survey is a full navigation).
+  // svelte-ignore state_referenced_locally
+  const data = new AdminData(slug);
+  const survey = $derived(data.survey);
   let config = $state<PublicConfigDto | null>(null);
   let needLogin = $state(false);
   let notFound = $state(false);
@@ -22,33 +33,36 @@
   let pin = $state('');
   let loginError = $state<string | null>(null);
   let busy = $state(false);
+  let shareOpen = $state(false);
+  let tab = $state<Section>('overview');
 
-  const tabs = ['overview', 'projects', 'files', 'submissions', 'matching', 'settings'] as const;
-  type Tab = (typeof tabs)[number];
-  let tab = $state<Tab>('overview');
+  const tabFromUrl = () => {
+    const q = new URLSearchParams(window.location.search).get('tab');
+    return isSection(q) ? q : 'overview';
+  };
 
-  async function reload() {
-    survey = await api.get<AdminSurveyDto>(`/api/admin/${slug}`);
-  }
-
-  onMount(async () => {
+  onMount(() => {
     const m = /(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(window.location.hash);
     if (m) {
       token = m[1]!;
       // Remove the secret from the address bar and history right away.
-      history.replaceState(history.state, '', `/a/${slug}`);
+      history.replaceState(history.state, '', `/a/${slug}${window.location.search}`);
     }
-    const q = new URLSearchParams(window.location.search).get('tab');
-    if (q && (tabs as readonly string[]).includes(q)) tab = q as Tab;
-    config = await api.get<PublicConfigDto>('/api/config');
-    try {
-      await reload();
-      token = '';
-    } catch (e) {
-      const ae = e as ApiError;
-      if (ae.status === 404) notFound = true;
-      else needLogin = true;
-    }
+    tab = tabFromUrl();
+    const onPop = () => (tab = tabFromUrl());
+    window.addEventListener('popstate', onPop);
+    (async () => {
+      config = await api.get<PublicConfigDto>('/api/config');
+      try {
+        await data.reloadAll();
+        token = '';
+      } catch (e) {
+        const ae = e as ApiError;
+        if (ae.status === 404) notFound = true;
+        else needLogin = true;
+      }
+    })();
+    return () => window.removeEventListener('popstate', onPop);
   });
 
   async function login(e: SubmitEvent) {
@@ -65,7 +79,7 @@
       token = '';
       pin = '';
       needLogin = false;
-      await reload();
+      await data.reloadAll();
     } catch (err) {
       const ae = err as ApiError;
       const left = (ae.details as { attemptsLeft?: number; retryAfter?: number } | undefined) ?? {};
@@ -79,16 +93,19 @@
 
   async function logout() {
     await api.del(`/api/admin/${slug}/session`).catch(() => {});
-    survey = null;
+    data.survey = null;
     needLogin = true;
   }
 
-  function selectTab(next: Tab) {
+  function selectTab(next: Section) {
+    if (next !== tab) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      history.pushState(history.state, '', url.pathname + url.search);
+    }
     tab = next;
-    reload().catch(() => {}); // keep counts/state fresh (students may have submitted meanwhile)
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', next);
-    history.replaceState(history.state, '', url.pathname + url.search);
+    window.scrollTo({ top: 0 });
+    data.reloadAll().catch(() => {}); // keep counts/state fresh (students may have submitted meanwhile)
   }
 </script>
 
@@ -118,48 +135,50 @@
 {:else if !survey}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
-  <div class="space-y-6">
+  <div class="mx-auto max-w-[1600px] space-y-4">
     <header class="flex flex-wrap items-start justify-between gap-3">
-      <div>
+      <div class="min-w-0">
         <p class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">{t('admin.title')}</p>
         <h1 class="text-2xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
-        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-500">
+        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
           <StateBadge state={survey.effectiveState} />
           <span>{t('admin.submissionsCount', { n: survey.counts.submissions })}</span>
+          <span>{t('student.deadline')}: {survey.closesAt ? formatDate(survey.closesAt, i18n.locale, survey.timezone) : t('overview.noDeadline')}</span>
         </div>
       </div>
-      <button class="btn-ghost btn-sm" onclick={logout}>{t('admin.logout')}</button>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn-secondary btn-sm" onclick={() => (shareOpen = true)}>{t('admin.shareLinks')}</button>
+        <button class="btn-ghost btn-sm" onclick={logout}>{t('admin.logout')}</button>
+      </div>
     </header>
 
-    <nav class="overflow-x-auto border-b border-neutral-300 dark:border-neutral-700" aria-label={t('admin.title')}>
-      <div class="flex min-w-max gap-6" role="tablist">
-        {#each tabs as k (k)}
-          <button
-            role="tab"
-            aria-selected={tab === k}
-            class="-mb-px border-b-2 px-0.5 pt-1 pb-2.5 text-sm font-medium transition-colors {tab === k
-              ? 'border-brand-700 text-brand-800 dark:border-brand-300 dark:text-white'
-              : 'border-transparent text-neutral-600 hover:border-neutral-400 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'}"
-            onclick={() => selectTab(k)}>{t(`admin.tab.${k}` as MessageKey)}</button
-          >
-        {/each}
-      </div>
-    </nav>
+    <NextStep {survey} allocations={data.allocations.length} goto={selectTab} share={() => (shareOpen = true)} reload={data.reloadAll} />
 
-    <div role="tabpanel">
-      {#if tab === 'overview'}
-        <Overview {survey} {reload} goto={selectTab} />
-      {:else if tab === 'projects'}
-        <Projects {survey} {reload} config={config!} />
-      {:else if tab === 'files'}
-        <Files {survey} {reload} config={config!} />
-      {:else if tab === 'submissions'}
-        <Submissions {survey} {reload} />
-      {:else if tab === 'matching'}
-        <Matching {survey} {reload} config={config!} />
-      {:else}
-        <Settings {survey} {reload} />
-      {/if}
+    <div class="grid gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
+      <aside class="lg:sticky lg:top-4 lg:self-start">
+        <AdminNav {survey} subs={data.subs} allocations={data.allocations} current={tab} goto={selectTab} />
+      </aside>
+      <section aria-label={t(`admin.tab.${tab}`)} class="min-w-0">
+        {#if tab === 'overview'}
+          <Overview {data} goto={selectTab} />
+        {:else if tab === 'projects'}
+          <Projects {survey} reload={data.reloadSurvey} config={config!} />
+        {:else if tab === 'files'}
+          <Files {survey} reload={data.reloadSurvey} config={config!} />
+        {:else if tab === 'submissions'}
+          <Submissions {data} />
+        {:else if tab === 'matching'}
+          <Matching {data} config={config!} goto={selectTab} />
+        {:else if tab === 'results'}
+          <Results {data} goto={selectTab} />
+        {:else}
+          <Settings {survey} reload={data.reloadSurvey} />
+        {/if}
+      </section>
     </div>
   </div>
+
+  <Modal bind:open={shareOpen} title={t('admin.shareLinks')} wide>
+    <SharePanel {survey} reload={data.reloadSurvey} />
+  </Modal>
 {/if}

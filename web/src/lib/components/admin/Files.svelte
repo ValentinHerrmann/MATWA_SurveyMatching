@@ -14,8 +14,24 @@
 
   const used = $derived(survey.counts.fileBytes);
 
-  async function onPick(e: Event) {
-    const files = Array.from((e.target as HTMLInputElement).files ?? []);
+  let dragging = $state(false);
+  let openPreview = $state<string | null>(null);
+  const onPick = (e: Event) => upload(Array.from((e.target as HTMLInputElement).files ?? []));
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    dragging = false;
+    upload(Array.from(e.dataTransfer?.files ?? []));
+  }
+  const projectTitle = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
+  /** Survey-wide files first, then by project order, then by name. */
+  const groups = $derived.by(() => {
+    const order = [null, ...survey.projects.map((p) => p.id)];
+    return order
+      .map((pid) => ({ pid, files: survey.files.filter((f) => f.projectId === pid).sort((a, b) => a.filename.localeCompare(b.filename)) }))
+      .filter((g) => g.files.length);
+  });
+
+  async function upload(files: File[]) {
     if (!files.length) return;
     let total = used;
     const entries = files.map((f) => {
@@ -84,7 +100,20 @@
         </select>
       </div>
     </div>
-    <input bind:this={input} type="file" multiple class="input" onchange={onPick} aria-label={t('files.upload')} />
+    <div
+      role="region"
+      aria-label={t('files.upload')}
+      class="flex flex-wrap items-center justify-center gap-2 rounded-md border-2 border-dashed px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400 {dragging
+        ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/30'
+        : 'border-neutral-300 dark:border-neutral-700'}"
+      ondragover={(e) => { e.preventDefault(); dragging = true; }}
+      ondragleave={() => (dragging = false)}
+      ondrop={onDrop}
+    >
+      <span>{t('files.drop')}</span>
+      <button type="button" class="btn-secondary btn-sm" onclick={() => input?.click()}>{t('files.choose')}</button>
+      <input bind:this={input} type="file" multiple class="hidden" onchange={onPick} aria-label={t('files.upload')} />
+    </div>
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
     {#each queue as q, i (i)}
       <div class="text-sm">
@@ -96,26 +125,65 @@
 
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <section class="space-y-3">
-    {#each survey.files as f (f.uuid)}
-      <div class="card space-y-3 !p-4">
-        <FileViewer file={f} />
-        <div class="flex flex-wrap items-center gap-2 text-sm">
-          <select class="input w-auto" value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
-            <option value="both">{t('files.vis.both')}</option>
-            <option value="survey_page">{t('files.vis.survey_page')}</option>
-            <option value="results">{t('files.vis.results')}</option>
-          </select>
-          <select class="input w-auto" value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
-            <option value="">{t('files.wholeSurvey')}</option>
-            {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
-          </select>
-          <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
-          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
-        </div>
-      </div>
-    {:else}
-      <div class="card text-center text-sm text-neutral-500">{t('files.empty')}</div>
-    {/each}
-  </section>
+  {#if survey.files.length === 0}
+    <div class="card text-center text-sm text-neutral-500">{t('files.empty')}</div>
+  {:else}
+    <div class="card overflow-x-auto !p-0">
+      <table class="w-full text-left text-sm">
+        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
+          <tr>
+            <th class="px-3 py-2.5 font-medium">{t('files.name')}</th>
+            <th class="px-3 py-2.5 text-right font-medium">{t('files.size')}</th>
+            <th class="px-3 py-2.5 font-medium">{t('files.attachTo')}</th>
+            <th class="px-3 py-2.5 font-medium">{t('files.visibility')}</th>
+            <th class="px-3 py-2.5"><span class="sr-only">{t('subs.actions')}</span></th>
+          </tr>
+        </thead>
+        {#each groups as g (g.pid)}
+          <tbody>
+            <tr class="bg-neutral-50/60 dark:bg-neutral-900/40">
+              <th colspan="5" class="px-3 pt-3 pb-1 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{g.pid === null ? t('files.wholeSurvey') : projectTitle.get(g.pid)}</th>
+            </tr>
+            {#each g.files as f (f.uuid)}
+              <tr class="border-b border-neutral-100 dark:border-neutral-800">
+                <td class="max-w-xs px-3 py-1.5">
+                  <button
+                    class="flex max-w-full items-center gap-1 text-left text-brand-800 hover:underline dark:text-brand-200"
+                    aria-expanded={openPreview === f.uuid}
+                    aria-label={t('files.togglePreview', { name: f.filename })}
+                    onclick={() => (openPreview = openPreview === f.uuid ? null : f.uuid)}
+                  >
+                    <span aria-hidden="true" class="text-[10px]">{openPreview === f.uuid ? '▾' : '▸'}</span><span class="truncate">{f.filename}</span>
+                  </button>
+                </td>
+                <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-500 tabular-nums">{formatBytes(f.size)}</td>
+                <td class="px-3 py-1.5">
+                  <select class="input w-auto max-w-56 py-1" value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
+                    <option value="">{t('files.wholeSurvey')}</option>
+                    {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
+                  </select>
+                </td>
+                <td class="px-3 py-1.5">
+                  <select class="input w-auto py-1" value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
+                    <option value="both">{t('files.vis.both')}</option>
+                    <option value="survey_page">{t('files.vis.survey_page')}</option>
+                    <option value="results">{t('files.vis.results')}</option>
+                  </select>
+                </td>
+                <td class="px-3 py-1.5">
+                  <div class="flex justify-end gap-1">
+                    <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
+                    <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
+                  </div>
+                </td>
+              </tr>
+              {#if openPreview === f.uuid}
+                <tr class="border-b border-neutral-100 dark:border-neutral-800"><td colspan="5" class="px-3 py-3"><FileViewer file={f} /></td></tr>
+              {/if}
+            {/each}
+          </tbody>
+        {/each}
+      </table>
+    </div>
+  {/if}
 </div>

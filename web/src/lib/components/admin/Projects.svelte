@@ -4,6 +4,9 @@
   import { api } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
+  import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
+  import { downloadText } from '$lib/format';
+  import ExportMenu from '../ExportMenu.svelte';
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
@@ -70,13 +73,27 @@
   }
 
   const fileCount = (id: number) => survey.files.filter((f) => f.projectId === id).length;
+  const totalCapacity = $derived(survey.projects.filter((p) => !p.withdrawn).reduce((a, p) => a + p.capacity, 0));
+  function setCapacity(p: ProjectDto, value: string) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n === p.capacity) return;
+    run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { capacity: n }));
+  }
+  const exportItems = $derived([
+    { label: t('export.optionsCsv'), hint: t('export.reuseHint'), onclick: () => downloadText('options.csv', optionsCsv(survey.projects), 'text/csv') },
+    {
+      label: t('export.surveyJson'),
+      onclick: () => downloadText(`${fileStem(survey.title)}-survey.json`, JSON.stringify(surveyManifest(survey), null, 2) + '\n', 'application/json'),
+    },
+  ]);
 </script>
 
 <div class="space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.intro')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.intro')} <span class="whitespace-nowrap">{t('projects.totalCapacity', { n: totalCapacity })}</span></p>
     <div class="flex flex-wrap gap-2">
       <button class="btn-secondary" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>
+      {#if survey.projects.length}<ExportMenu items={exportItems} />{/if}
       <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
     </div>
   </div>
@@ -91,32 +108,65 @@
   {/if}
   {#if survey.projects.length === 0}
     <div class="card text-center text-sm text-neutral-500">{t('projects.empty')}</div>
+  {:else}
+    <div class="card overflow-x-auto !p-0">
+      <table class="w-full text-left text-sm">
+        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
+          <tr>
+            <th class="w-16 px-2 py-2.5"><span class="sr-only">#</span></th>
+            <th class="px-3 py-2.5 font-medium">{t('field.projectTitle')}</th>
+            <th class="w-24 px-3 py-2.5 font-medium">{t('field.capacity')}</th>
+            <th class="px-3 py-2.5 font-medium">{t('admin.tab.files')}</th>
+            <th class="px-3 py-2.5 font-medium">{t('projects.status')}</th>
+            <th class="px-3 py-2.5"><span class="sr-only">{t('subs.actions')}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each survey.projects as p, idx (p.id)}
+            <tr class="border-b border-neutral-100 last:border-0 dark:border-neutral-800 {p.withdrawn ? 'opacity-60' : ''}">
+              <td class="px-2 py-1">
+                <div class="flex items-center gap-0.5">
+                  <span class="w-5 text-right text-xs text-neutral-400 tabular-nums">{idx + 1}</span>
+                  <button class="btn-ghost !px-1 !py-0.5 text-xs" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+                  <button class="btn-ghost !px-1 !py-0.5 text-xs" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                </div>
+              </td>
+              <td class="max-w-md px-3 py-1.5">
+                <button class="text-left font-medium break-words text-brand-800 hover:underline dark:text-brand-200" onclick={() => openEdit(p)}>{p.title}</button>
+              </td>
+              <td class="px-3 py-1.5">
+                <input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  class="input w-20 py-1"
+                  value={p.capacity}
+                  disabled={act.busy}
+                  aria-label={t('projects.capacityOf', { title: p.title })}
+                  onchange={(e) => setCapacity(p, (e.target as HTMLInputElement).value)}
+                />
+              </td>
+              <td class="px-3 py-1.5 text-neutral-500 tabular-nums">{fileCount(p.id)}</td>
+              <td class="px-3 py-1.5">
+                {#if p.withdrawn}<span class="badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{:else}<span class="text-xs text-neutral-500">{t('projects.active')}</span>{/if}
+              </td>
+              <td class="px-3 py-1.5">
+                <div class="flex flex-wrap justify-end gap-1">
+                  <button class="btn-ghost btn-sm" onclick={() => openEdit(p)}>{t('common.edit')}</button>
+                  {#if p.withdrawn}
+                    <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
+                  {:else}
+                    <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
+                  {/if}
+                  <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
-  <ul class="space-y-2">
-    {#each survey.projects as p, idx (p.id)}
-      <li class="card flex flex-wrap items-center gap-3 !p-4 {p.withdrawn ? 'opacity-60' : ''}">
-        <div class="flex flex-col">
-          <button class="btn-ghost btn-sm" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-          <button class="btn-ghost btn-sm" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="font-medium break-words">{p.title}
-            {#if p.withdrawn}<span class="badge ml-1 bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
-          </p>
-          <p class="text-xs text-neutral-500">{t('rank.places', { n: p.capacity })} · {t('projects.files', { n: fileCount(p.id) })}</p>
-        </div>
-        <div class="flex flex-wrap gap-1">
-          <button class="btn-secondary btn-sm" onclick={() => openEdit(p)}>{t('common.edit')}</button>
-          {#if p.withdrawn}
-            <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
-          {:else}
-            <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
-          {/if}
-          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
-        </div>
-      </li>
-    {/each}
-  </ul>
 </div>
 
 <Modal bind:open={editOpen} title={editing.id === null ? t('create.addProject') : t('projects.edit')} wide>
