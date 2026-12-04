@@ -9,7 +9,7 @@
   let mdText = $state<string | null>(null);
   let mdError = $state(false);
   const href = $derived(`/api/files/${file.uuid}`);
-  const icon = $derived(file.kind === 'pdf' ? '📄' : file.kind === 'markdown' ? '📝' : '📎');
+  const kindLabel = $derived(file.kind === 'pdf' ? 'PDF' : file.kind === 'markdown' ? 'MD' : (file.filename.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE');
 
   async function toggle() {
     open = !open;
@@ -26,15 +26,15 @@
   }
 </script>
 
-<div class="rounded-xl border border-slate-200 dark:border-slate-800">
+<div class="rounded-md border border-neutral-200 dark:border-neutral-800">
   <div class="flex flex-wrap items-center gap-2 px-3 py-2">
-    <span aria-hidden="true">{icon}</span>
+    <span class="w-10 shrink-0 rounded-sm border border-neutral-300 py-px text-center font-mono text-[10px] font-semibold text-neutral-600 dark:border-neutral-700 dark:text-neutral-400" aria-hidden="true">{kindLabel}</span>
     <span class="min-w-0 flex-1 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
-    <span class="text-xs text-slate-500">{formatBytes(file.size)}</span>
+    <span class="text-xs text-neutral-500">{formatBytes(file.size)}</span>
     {#if file.missing}
-      <span class="badge bg-rose-100 text-rose-700">{t('files.missing')}</span>
+      <span class="badge text-red-700 dark:text-red-400">{t('files.missing')}</span>
     {:else if file.kind === 'other'}
-      <span class="badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200" title={t('files.unusualHint')}>⚠ {t('files.unusual')}</span>
+      <span class="badge text-amber-800 dark:text-amber-300" title={t('files.unusualHint')}>{t('files.unusual')}</span>
       <a class="btn-secondary btn-sm" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
     {:else}
       <button class="btn-secondary btn-sm" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
@@ -45,14 +45,14 @@
     {/if}
   </div>
   {#if open}
-    <div class="border-t border-slate-200 p-3 dark:border-slate-800">
+    <div class="border-t border-neutral-200 p-3 dark:border-neutral-800">
       {#if file.kind === 'pdf'}
-        <iframe src={href} title={file.filename} class="h-[70vh] w-full rounded-lg bg-white"></iframe>
+        <iframe src={href} title={file.filename} class="h-[85vh] w-full border border-neutral-200 bg-white dark:border-neutral-700"></iframe>
         <p class="hint">{t('files.pdfFallback')}</p>
       {:else if mdError}
         <p class="alert-error">{t('files.loadError')}</p>
       {:else if mdText === null}
-        <p class="text-sm text-slate-500">{t('common.loading')}</p>
+        <p class="text-sm text-neutral-500">{t('common.loading')}</p>
       {:else}
         <Markdown source={mdText} />
       {/if}

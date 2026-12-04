@@ -90,10 +90,10 @@
 {#if notFound}
   <div class="card mx-auto max-w-lg text-center">
     <h1 class="text-lg font-semibold">{t('student.notFound')}</h1>
-    <p class="mt-2 text-sm text-slate-500">{t('student.notFoundHint')}</p>
+    <p class="mt-2 text-sm text-neutral-500">{t('student.notFoundHint')}</p>
   </div>
 {:else if !info}
-  <p class="text-center text-slate-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else if !survey}
   <div class="card mx-auto max-w-md">
     <div class="mb-3 flex items-center justify-between gap-2">
@@ -106,42 +106,42 @@
     {/if}
   </div>
 {:else if receipt}
-  <div class="mx-auto max-w-2xl space-y-4">
+  <div class="space-y-4">
     <div class="alert-success" role="status">
       <h1 class="text-lg font-semibold">{t('student.thanks', { name: receipt.name })}</h1>
       <p class="mt-1">{t('student.thanksText')}</p>
     </div>
     <div class="card">
       <h2 class="font-semibold">{survey.title}</h2>
-      <p class="text-sm text-slate-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
+      <p class="text-sm text-neutral-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
       <ol class="mt-3 space-y-1">
         {#each receipt.ranking as r, i (r.id)}
-          <li class="flex gap-3 text-sm"><span class="w-6 font-bold text-brand-600">{i + 1}.</span>{r.title}</li>
+          <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700">{i + 1}.</span>{r.title}</li>
         {/each}
       </ol>
-      {#if receipt.comment}<p class="mt-3 text-sm text-slate-600 italic">„{receipt.comment}“</p>{/if}
-      <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>🖨 {t('student.print')}</button>
+      {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
+      <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>{t('student.print')}</button>
     </div>
   </div>
 {:else}
   <div class="space-y-6">
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{survey.title}</h1>
+        <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{survey.title}</h1>
         <StateBadge state={survey.effectiveState} />
       </div>
       {#if survey.closesAt}
-        <p class="text-sm text-slate-600 dark:text-slate-400">
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">
           {t('student.deadline')}: <strong>{formatDate(survey.closesAt, i18n.locale)}</strong>
-          {#if tz !== survey.timezone}<span class="text-slate-500"> ({formatDate(survey.closesAt, i18n.locale, survey.timezone)} {survey.timezone})</span>{/if}
+          {#if tz !== survey.timezone}<span class="text-neutral-500"> ({formatDate(survey.closesAt, i18n.locale, survey.timezone)} {survey.timezone})</span>{/if}
         </p>
       {/if}
     </header>
 
     {#if survey.descriptionMd || survey.files.length}
-      <section class="card space-y-4">
+      <section class="grid items-start gap-6 xl:grid-cols-[minmax(0,210mm)_minmax(0,1fr)]">
         {#if survey.descriptionMd}<Markdown source={survey.descriptionMd} />{/if}
-        <FileList files={survey.files} />
+        {#if survey.files.length}<div class="card"><FileList files={survey.files} /></div>{/if}
       </section>
     {/if}
 
@@ -161,7 +161,7 @@
         </div>
         <div>
           <h2 class="text-lg font-semibold">2. {t('student.step2')}</h2>
-          <p class="mb-4 text-sm text-slate-600 dark:text-slate-400">
+          <p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
             {survey.minRank === survey.maxRank
               ? t('student.rankExact', { n: survey.minRank })
               : t('student.rankRange', { min: survey.minRank, max: survey.maxRank })}
@@ -175,9 +175,9 @@
             <textarea id="comment" class="input" rows="3" maxlength="2000" bind:value={comment}></textarea>
           </div>
         {/if}
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <p class="text-xs text-slate-500">{t('student.draftSaved')}</p>
-          <button class="btn-primary px-6 py-3" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <p class="text-xs text-neutral-500">{t('student.draftSaved')}</p>
+          <button class="btn-primary px-6 py-2.5" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
         </div>
       </section>
     {/if}
@@ -187,7 +187,7 @@
     <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
     <ol class="mt-3 space-y-1">
       {#each ranking as id, i (id)}
-        <li class="flex gap-3 text-sm"><span class="w-6 font-bold text-brand-600">{i + 1}.</span>{titleOf(id)}</li>
+        <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700">{i + 1}.</span>{titleOf(id)}</li>
       {/each}
     </ol>
     <p class="alert-warn mt-4">{t('student.confirmFinal')}</p>

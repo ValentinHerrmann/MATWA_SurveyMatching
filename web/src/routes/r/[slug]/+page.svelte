@@ -51,11 +51,11 @@
 {#if notFound}
   <div class="card mx-auto max-w-lg text-center"><h1 class="text-lg font-semibold">{t('student.notFound')}</h1></div>
 {:else if !meta}
-  <p class="text-center text-slate-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else if !meta.published}
   <div class="card mx-auto max-w-lg text-center">
     <h1 class="text-xl font-semibold">{meta.title}</h1>
-    <p class="mt-2 text-slate-500">{t('results.notYet')}</p>
+    <p class="mt-2 text-neutral-500">{t('results.notYet')}</p>
   </div>
 {:else if !results}
   <div class="card mx-auto max-w-md">
@@ -66,8 +66,8 @@
   <div class="space-y-6">
     <header>
       <p class="text-sm font-semibold tracking-wide text-brand-600 uppercase">{t('results.title')}</p>
-      <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{results.title}</h1>
-      <p class="text-sm text-slate-500">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
+      <h1 class="text-2xl font-bold text-neutral-900 dark:text-white">{results.title}</h1>
+      <p class="text-sm text-neutral-500">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
     </header>
 
     <div class="card">
@@ -82,7 +82,7 @@
           {:else if meUnmatched}
             <p class="alert-warn">{t('results.foundUnmatched')}</p>
           {:else}
-            <p class="text-sm text-slate-500">{t('results.noHit')}</p>
+            <p class="text-sm text-neutral-500">{t('results.noHit')}</p>
           {/if}
         </div>
       {/if}
@@ -95,24 +95,24 @@
       </section>
     {/if}
 
-    <section class="grid gap-4 md:grid-cols-2">
+    <section class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
       {#each results.projects as p (p.projectId)}
-        <article class="card space-y-3 {q && p.students.some(hit) ? 'ring-2 ring-brand-500' : ''}">
+        <article class="card space-y-3 {q && p.students.some(hit) ? 'ring-2 ring-brand-600' : ''}">
           <div class="flex items-start justify-between gap-2">
             <h2 class="font-semibold">{p.title}</h2>
-            <span class="badge shrink-0 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{p.students.length}/{p.capacity}</span>
+            <span class="badge shrink-0 bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">{p.students.length}/{p.capacity}</span>
           </div>
           {#if p.students.length}
             <ul class="flex flex-wrap gap-1.5">
               {#each p.students as s, i (i)}
-                <li class="rounded-lg px-2 py-1 text-sm {hit(s) ? 'bg-brand-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}">{s}</li>
+                <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-brand-600 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
               {/each}
             </ul>
           {:else}
-            <p class="text-sm text-slate-500">{t('results.noStudents')}</p>
+            <p class="text-sm text-neutral-500">{t('results.noStudents')}</p>
           {/if}
           {#if p.descriptionMd}
-            <details class="text-sm"><summary class="cursor-pointer text-slate-500">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
+            <details class="text-sm"><summary class="cursor-pointer text-neutral-500">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
           {/if}
           <FileList files={p.files} />
         </article>
@@ -122,10 +122,10 @@
     {#if results.unmatched.length}
       <section class="card">
         <h2 class="font-semibold">{t('results.unmatched')}</h2>
-        <p class="mb-2 text-sm text-slate-500">{t('results.unmatchedHint')}</p>
+        <p class="mb-2 text-sm text-neutral-500">{t('results.unmatchedHint')}</p>
         <ul class="flex flex-wrap gap-1.5">
           {#each results.unmatched as s, i (i)}
-            <li class="rounded-lg px-2 py-1 text-sm {hit(s) ? 'bg-amber-500 text-white' : 'bg-slate-100 dark:bg-slate-800'}">{s}</li>
+            <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-amber-500 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
           {/each}
         </ul>
       </section>

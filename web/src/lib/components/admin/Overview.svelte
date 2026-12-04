@@ -39,8 +39,8 @@
     <ol class="grid gap-2 sm:grid-cols-5">
       {#each steps as s, i (i)}
         <li>
-          <button class="flex w-full items-center gap-2 rounded-xl border p-2 text-left text-sm {s.done ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30' : 'border-slate-200 dark:border-slate-800'}" onclick={() => goto(s.tab)}>
-            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold {s.done ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-700'}">{s.done ? '✓' : i + 1}</span>
+          <button class="flex w-full items-center gap-2.5 border-t-4 bg-neutral-50 px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:bg-neutral-800/40 dark:hover:bg-neutral-800 {s.done ? 'border-brand-700 dark:border-brand-400' : 'border-neutral-300 dark:border-neutral-700'}" onclick={() => goto(s.tab)}>
+            <span class="w-4 shrink-0 font-serif text-base font-semibold {s.done ? 'text-brand-700 dark:text-brand-300' : 'text-neutral-400'}">{s.done ? '✓' : i + 1}</span>
             {s.label}
           </button>
         </li>
@@ -51,11 +51,11 @@
   <section class="card space-y-4">
     <h2 class="font-semibold">{t('overview.status')}</h2>
     <dl class="grid gap-3 text-sm sm:grid-cols-4">
-      <div><dt class="text-slate-500">{t('overview.projects')}</dt><dd class="text-lg font-semibold">{activeProjects.length}</dd></div>
-      <div><dt class="text-slate-500">{t('overview.capacity')}</dt><dd class="text-lg font-semibold">{capacity}</dd></div>
-      <div><dt class="text-slate-500">{t('overview.submissions')}</dt><dd class="text-lg font-semibold">{survey.counts.submissions}</dd></div>
+      <div><dt class="text-neutral-500">{t('overview.projects')}</dt><dd class="text-lg font-semibold">{activeProjects.length}</dd></div>
+      <div><dt class="text-neutral-500">{t('overview.capacity')}</dt><dd class="text-lg font-semibold">{capacity}</dd></div>
+      <div><dt class="text-neutral-500">{t('overview.submissions')}</dt><dd class="text-lg font-semibold">{survey.counts.submissions}</dd></div>
       <div>
-        <dt class="text-slate-500">{t('field.deadline')}</dt>
+        <dt class="text-neutral-500">{t('field.deadline')}</dt>
         <dd class="font-semibold">{survey.closesAt ? formatDate(survey.closesAt, i18n.locale, survey.timezone) : t('overview.noDeadline')}</dd>
       </div>
     </dl>
