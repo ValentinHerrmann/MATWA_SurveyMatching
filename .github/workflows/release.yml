@@ -30,6 +30,11 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  # Fixed, not derived from the repository name: renaming the repository must not move the image.
+  # Must match the image in docker-compose.yml (checked below), which is what the VPS pulls.
+  IMAGE_NAME: ghcr.io/valentinherrmann/matwa_surveymatching
+
 jobs:
   image:
     # From CI only: successful runs for pushes to main of this repository (not PRs, not forks).
@@ -72,7 +77,7 @@ jobs:
             echo "::error::Release tag must look like v1.2.0 (got '${TAG:-${MAIN:-$INPUT}}')"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:$v" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE_NAME}:$v" >> "$GITHUB_OUTPUT"
 
       # Tags created with the workflow token trigger no other workflow, so this cannot loop.
       - name: Tag main commit
@@ -119,6 +124,12 @@ jobs:
           git -c http.extraheader="$auth" fetch -q --no-tags --depth 1 origin "+refs/tags/v${VERSION}:refs/tags/v${VERSION}"
           git checkout -q --detach "refs/tags/v${VERSION}"
           git log --oneline -1
+
+      - name: Image name matches docker-compose.yml
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          grep -qE "^[[:space:]]*image:[[:space:]]*${IMAGE_NAME}:" docker-compose.yml || {
+            echo "::error::docker-compose.yml does not use ${IMAGE_NAME}; the VPS would pull an image this workflow never pushes"; exit 1; }
 
       - name: Build image
         if: steps.exists.outputs.skip != 'true'

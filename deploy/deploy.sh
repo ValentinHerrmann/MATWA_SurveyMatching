@@ -10,7 +10,7 @@ set -euo pipefail
 umask 027
 
 APP_DIR="${MATWA_DIR:-/opt/matwa}"
-REPO="${MATWA_REPO:-ValentinHerrmann/MATWA_SurveyMatching}"
+REPO="${MATWA_REPO:-ValentinHerrmann/MATWA_UI}"
 HEALTH_TIMEOUT="${MATWA_HEALTH_TIMEOUT:-180}"
 
 # Forced command: arguments come from SSH_ORIGINAL_COMMAND; otherwise from the command line.

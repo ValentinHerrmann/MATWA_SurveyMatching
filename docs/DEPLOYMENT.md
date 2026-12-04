@@ -85,11 +85,11 @@ sudo -iu matwa-deploy
 ```
 
 ```bash
-cd /opt/matwa && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/deploy/deploy.sh && chmod 750 deploy.sh
+cd /opt/matwa && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/deploy/deploy.sh && chmod 750 deploy.sh
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/.env.example -o .env && chmod 600 .env
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/.env.example -o .env && chmod 600 .env
 ```
 
 Edit `/opt/matwa/.env` and set at least:
@@ -111,7 +111,7 @@ install -m 640 -o root -g caddy origin.pem origin-key.pem /etc/caddy/
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/Caddyfile.example -o /etc/caddy/Caddyfile
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/Caddyfile.example -o /etc/caddy/Caddyfile
 ```
 
 Edit `/etc/caddy/Caddyfile`:
@@ -216,7 +216,7 @@ was deployed. Fix it with option A, B or C, then open the failed run and click *
 earlier push from your computer or from a deleted repository):
 
 1. Open <https://github.com/ValentinHerrmann?tab=packages> and select `matwa_surveymatching`.
-2. **Package settings → Manage Actions access → Add repository** → `MATWA_SurveyMatching`,
+2. **Package settings → Manage Actions access → Add repository** → `MATWA_UI`,
    role **Write**.
 3. If you don't need the old images, you can instead **Delete this package** (bottom of the same
    page). The workflow then creates it again, linked to the repository.
