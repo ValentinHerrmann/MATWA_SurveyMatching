@@ -10,6 +10,7 @@
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
+  import InfoTip from '../InfoTip.svelte';
   import StepIntro from './StepIntro.svelte';
   import type { Section } from './sections';
 
@@ -178,7 +179,7 @@
           <tr>
             <th class="w-10 px-3 py-2 font-medium">#</th>
             <th class="px-3 py-2 font-medium">{t('field.projectTitle')}</th>
-            <th class="w-24 px-3 py-2 font-medium">{t('field.capacity')}</th>
+            <th class="w-24 px-3 py-2 font-medium"><span class="flex items-center gap-1.5">{t('field.capacity')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></span></th>
             <th class="px-3 py-2 font-medium">{t('options.attachments')}</th>
             <th class="px-3 py-2"><span class="sr-only">{t('subs.actions')}</span></th>
           </tr>
@@ -243,7 +244,7 @@
         </tbody>
       </table>
     </div>
-    <p class="hint">{t('projects.intro')}</p>
+    <p class="hint flex items-center gap-1.5">{t('projects.intro')} <InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} /></p>
   </section>
 </div>
 
@@ -259,7 +260,7 @@
     </div>
     <div>
       <div class="flex items-center justify-between">
-        <label class="label" for="pd">{t('field.projectDescription')}</label>
+        <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="pd">{t('field.projectDescription')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
         <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
       </div>
       {#if preview}

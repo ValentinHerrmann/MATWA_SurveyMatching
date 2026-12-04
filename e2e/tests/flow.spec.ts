@@ -60,6 +60,11 @@ async function createSurvey(
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByLabel('Description', { exact: true }).fill('Rank the **projects** you like.\n\n- one\n- two');
   await expect(page.getByRole('textbox', { name: 'Option title' })).toHaveCount(3);
+  // Details that need explaining are behind an (i): Markdown, for example.
+  await page.getByRole('button', { name: 'What is Markdown?' }).first().click();
+  await expect(page.getByRole('note')).toContainText('**bold**');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('note')).toHaveCount(0);
   await fillOptions(page, projects);
   if (attach) {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '+ Attach file' }).nth(attach.option).click()]);
@@ -68,7 +73,7 @@ async function createSurvey(
   }
   await page.getByLabel('Minimum number of choices').fill('1');
   await page.getByLabel('Maximum number of choices').fill('2');
-  const accessCode = await page.getByLabel('Access code').inputValue();
+  const accessCode = await page.getByLabel('Access code', { exact: true }).inputValue();
   const resultsCode = await page.getByLabel('Results code').inputValue();
   await page.getByLabel('Creation key').fill(CREATION_KEY);
   await shot(page, 'create-form');
@@ -233,19 +238,22 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await nav.getByRole('link', { name: /Allocate/ }).click();
   await expect(admin.getByText(/The survey is still running/)).toBeVisible();
   await pasteGreedy(admin, 'Hand-made', 2);
-  await expect(admin.getByText('Result 1', { exact: true })).toBeVisible();
+  // Result numbers count across all surveys on the server, so only their number on this page is checked.
+  const results = admin.getByText(/^Result \d+$/);
+  await expect(results).toHaveCount(1);
   await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
 
   // A new answer makes it outdated, but it is kept.
   expect(await studentSubmit(browser, c, 'Grace Hopper', ['Databases'])).toBe(true);
   await nav.getByRole('link', { name: /Allocate/ }).click();
   await expect(admin.getByText(/Outdated: since this calculation, answers have been added or changed \(1\)/)).toBeVisible();
-  await expect(admin.getByText('Result 1', { exact: true })).toBeVisible();
+  await expect(results).toHaveCount(1);
   await shot(admin, 'admin-allocate-outdated');
 
   // Recalculate (again by pasting); the new result is recommended.
   await pasteGreedy(admin, 'Hand-made 2', 3);
-  await expect(admin.getByText('Result 2', { exact: true })).toBeVisible();
+  await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
+  await expect(admin.getByRole('button', { name: /Show 1 more results/ })).toBeVisible();
   await shot(admin, 'admin-allocate');
 
   // Both perspectives on the result.
@@ -256,7 +264,8 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await expect(dialog.getByText('Grace Hopper')).toBeVisible();
   await shot(admin, 'admin-allocation-by-option');
   await dialog.getByRole('button', { name: 'By person' }).click();
-  await expect(dialog.getByRole('row').filter({ hasText: 'Grace Hopper' }).getByRole('cell').nth(1)).toHaveText('Databases');
+  // The lottery order decides who goes first, but Ada always gets one of her two choices.
+  await expect(dialog.getByRole('row').filter({ hasText: 'Ada Lovelace' }).getByRole('cell').nth(1)).toHaveText(/^(Robotics|Compilers)$/);
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Publishing from an open survey closes it first.

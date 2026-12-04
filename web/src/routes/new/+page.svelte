@@ -10,6 +10,7 @@
   import { t, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
   import CopyField from '$components/CopyField.svelte';
+  import InfoTip from '$components/InfoTip.svelte';
   import SurveyFields from '$components/SurveyFields.svelte';
 
   let config = $state<PublicConfigDto | null>(null);
@@ -219,7 +220,7 @@
       </div>
     {/if}
     <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-5 sm:p-6 dark:bg-neutral-900">
-      <h2 class="section-title">{t('create.forYou')}</h2>
+      <h2 class="section-title flex items-center gap-2">{t('create.forYou')} <InfoTip label={t('help.adminLink')} text={t('help.adminLinkText')} /></h2>
       <p class="text-neutral-800 dark:text-neutral-200">{t('create.saveWarning')}</p>
       <button class="btn-primary btn-lg" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
       <CopyField label={t('create.adminLinkWithPin')} value={adminLinkWithPin} secret hint={t('create.adminLinkWithPinHint')} />
@@ -263,7 +264,7 @@
           <h2 class="section-title">{t('create.projects')}</h2>
           {#if config}<button type="button" class="link" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
         </div>
-        <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')}</p>
+        <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></p>
         <ol class="sheet rows">
           {#each projects as p, i (i)}
             <li class="px-3 py-3 sm:px-4">
@@ -287,6 +288,7 @@
                   <button type="button" class="link" onclick={() => (p.showDescription = true)}>+ {t('create.addDescription')}</button>
                 {/if}
                 <button type="button" class="link" onclick={() => pickAttachments(i)}>+ {t('options.addAttachment')}</button>
+                {#if p.showDescription}<span class="flex items-center gap-1.5 text-sm text-neutral-500">Markdown <InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>{/if}
               </div>
               {#if p.showDescription}
                 <textarea class="input mt-2 ml-9 w-[calc(100%-2.25rem)] font-mono" rows="3" placeholder={t('field.projectDescription')} aria-label={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>

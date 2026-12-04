@@ -9,6 +9,7 @@
   import AnswerImportDialog from '../AnswerImportDialog.svelte';
   import ExportMenu from '../ExportMenu.svelte';
   import Modal from '../Modal.svelte';
+  import InfoTip from '../InfoTip.svelte';
   import RankingEditor from '../RankingEditor.svelte';
   import DemandTable from './DemandTable.svelte';
 
@@ -233,7 +234,7 @@
       <button class="btn-secondary" onclick={() => (limit += PAGE)}>{t('subs.showMore')} ({t('subs.showing', { shown: shown.length, total: sorted.length })})</button>
     </div>
   {/if}
-  <p class="hint">{t('subs.lockHint')}</p>
+  <p class="hint flex items-center gap-1.5">{t('subs.lockHint')} <InfoTip label={t('help.locked')} text={t('help.lockedText')} /></p>
 
   {#if subs.length}
     <details class="mt-4">

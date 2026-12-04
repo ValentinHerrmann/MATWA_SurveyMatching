@@ -5,6 +5,7 @@
   import { formatBytes } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
   import FileViewer from '../FileViewer.svelte';
+  import InfoTip from '../InfoTip.svelte';
 
   let { survey, reload, config }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto } = $props();
   let visibility = $state<FileVisibility>('both');
@@ -85,7 +86,7 @@
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('files.intro')}</p>
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
-        <label class="label" for="vis">{t('files.visibility')}</label>
+        <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="vis">{t('files.visibility')}</label><InfoTip label={t('help.visibility')} text={t('help.visibilityText')} /></span>
         <select id="vis" class="input" bind:value={visibility}>
           <option value="both">{t('files.vis.both')}</option>
           <option value="survey_page">{t('files.vis.survey_page')}</option>

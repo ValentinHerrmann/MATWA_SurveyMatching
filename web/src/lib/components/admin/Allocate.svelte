@@ -7,6 +7,7 @@
   import { checkInstance, runAlgorithm } from '$lib/matws';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
+  import InfoTip from '../InfoTip.svelte';
   import ProfileBar from '../ProfileBar.svelte';
   import AllocationView from './AllocationView.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -276,7 +277,7 @@
 
   <section>
     <div class="section-head">
-      <h3 class="section-title">{t('alloc.resultsTitle')}</h3>
+      <h3 class="section-title flex items-center gap-2">{t('alloc.resultsTitle')} <InfoTip label={t('help.recommended')} text={t('help.recommendedText')} /></h3>
       {#if recommended && !recommended.stale && !recommended.published}<p class="text-sm text-neutral-600 dark:text-neutral-400">{t('alloc.resultsHint')}</p>{/if}
     </div>
     {#if allocations.length === 0}

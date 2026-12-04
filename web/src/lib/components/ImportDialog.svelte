@@ -17,6 +17,7 @@
     type ZipLayout,
   } from '$lib/importer';
   import Modal from './Modal.svelte';
+  import InfoTip from './InfoTip.svelte';
 
   let {
     open = $bindable(false),
@@ -113,7 +114,7 @@
 
 <Modal bind:open title={t('import.title')} wide>
   <div class="space-y-4">
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('import.intro')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('import.intro')} <InfoTip label={t('help.importOptions')} text={t('help.importOptionsText')} example={t('help.importOptionsExample')} /></p>
     <ul class="list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
       <li>{t('import.help.folders')}</li>
       <li>{t('import.help.flat')}</li>
