@@ -47,10 +47,13 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:$v" >> "$GITHUB_OUTPUT"
 
+      # The workflow token is enough for a new package. If the package already exists without this
+      # repository in its Actions access list, the push is denied: fix that in the package settings
+      # or set the secret GHCR_TOKEN (classic PAT with write:packages). See docs/DEPLOYMENT.md.
       - name: Log in to GHCR
         env:
-          TOKEN: ${{ github.token }}
-        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
 
       - name: Check for existing image
         id: exists
@@ -90,7 +93,11 @@ jobs:
 
       - name: Push image
         if: steps.exists.outputs.skip != 'true'
-        run: docker push "${{ steps.meta.outputs.image }}"
+        run: |
+          if ! docker push "${{ steps.meta.outputs.image }}"; then
+            echo "::error title=GHCR push denied::The registry refused the push. If the package already exists, open it on GitHub (your profile -> Packages -> matwa_surveymatching -> Package settings -> Manage Actions access), add this repository with the Write role and re-run. Otherwise add a GHCR_TOKEN secret. See docs/DEPLOYMENT.md, Troubleshooting."
+            exit 1
+          fi
 
   deploy:
     needs: image

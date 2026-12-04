@@ -196,6 +196,34 @@ After that, delete the private key file from your computer, or keep it in a pass
 | **Off-site backups** | Copy `/opt/matwa/data` (database, uploads, `secret`) off the server regularly, e.g. with restic. |
 | **Update deploy.sh** | Download it again from `main` into `/opt/matwa`, as in step 3. |
 
+## Troubleshooting
+
+### `docker push` fails with `denied`
+
+GitHub refused to let the workflow write the package. The build and smoke test passed, and nothing
+was deployed. Fix it with option A, B or C, then open the failed run and click **Re-run failed jobs**
+(or publish the release again).
+
+**A. The package already exists but is not linked to this repository** (the usual cause, e.g. after an
+earlier push from your computer or from a deleted repository):
+
+1. Open <https://github.com/ValentinHerrmann?tab=packages> and select `matwa_surveymatching`.
+2. **Package settings → Manage Actions access → Add repository** → `MATWA_SurveyMatching`,
+   role **Write**.
+3. If you don't need the old images, you can instead **Delete this package** (bottom of the same
+   page). The workflow then creates it again, linked to the repository.
+
+**B. Workflow permissions are restricted:** repository **Settings → Actions → General → Workflow
+permissions**. "Read repository contents and packages permissions" is fine, because the workflow asks
+for `packages: write` itself, but check that no organization or enterprise policy blocks it.
+
+**C. Use a personal token instead** of the workflow token:
+
+1. Create a classic token at **GitHub → Settings → Developer settings → Personal access tokens
+   (classic)** with only the `write:packages` scope.
+2. Add it as the repository secret `GHCR_TOKEN` (**Settings → Secrets and variables → Actions**).
+   The workflow uses it automatically when it is set.
+
 ## Why not "git pull + build over SSH"?
 
 - **Build load:** building runs Vite and compiles a native SQLite module. That is slow on a small
