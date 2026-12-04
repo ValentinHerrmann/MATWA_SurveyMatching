@@ -64,10 +64,12 @@
 
 <div class="space-y-6">
   <form class="space-y-6" onsubmit={save}>
-    <SurveyFields bind:f mode="edit" />
-    <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+    <div class="grid items-start gap-6 lg:grid-cols-2">
+      <SurveyFields bind:f mode="edit" />
+    </div>
+    <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
-      {#if saved}<p class="mr-auto text-sm text-emerald-600" role="status">✓ {t('settings.saved')}</p>{/if}
+      {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
       <button class="btn-primary" disabled={act.busy || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
@@ -75,7 +77,7 @@
 
   <section class="card space-y-3">
     <h2 class="font-semibold">{t('settings.credentials')}</h2>
-    <p class="text-sm text-slate-600 dark:text-slate-400">{t('settings.rotateHint')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rotateHint')}</p>
     {#if rotated}
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
       <CopyField label={t('create.pin')} value={rotated.pin} secret />
@@ -84,16 +86,16 @@
         class="btn-secondary"
         onclick={() =>
           downloadText(`survey-${survey.slug}-admin.txt`, `${survey.title}\n\n${t('create.adminLink')}: ${rotatedLink}\n${t('create.pin')}: ${rotated!.pin}\n`)}
-        >⬇ {t('create.downloadTxt')}</button
+        >{t('create.downloadTxt')}</button
       >
     {:else}
       <button class="btn-secondary" onclick={rotate}>{t('settings.rotate')}</button>
     {/if}
   </section>
 
-  <section class="card space-y-3 border-rose-200 dark:border-rose-900">
-    <h2 class="font-semibold text-rose-700 dark:text-rose-400">{t('settings.danger')}</h2>
-    <p class="text-sm text-slate-600 dark:text-slate-400">{t('settings.deleteHint')}</p>
+  <section class="card space-y-3 border-red-200 dark:border-red-900">
+    <h2 class="font-semibold text-red-700 dark:text-red-400">{t('settings.danger')}</h2>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
     <button class="btn-danger" onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
   </section>
 </div>

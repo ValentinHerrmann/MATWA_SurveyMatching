@@ -1,15 +1,22 @@
 name: Release
 
-# Publishing a GitHub release (tag vX.Y.Z) builds the image, pushes it to GHCR and deploys it to the
-# VPS over SSH. "Run workflow" redeploys an existing version (e.g. to roll back when no migration ran
-# in between; see docs/MIGRATIONS.md).
+# Builds the image, pushes it to GHCR and deploys it to the VPS over SSH. Triggers:
+#  - every push to main, once CI passed on that commit: version <package.json version>-main.<CI run>.<sha>,
+#    tagged automatically as v<version> (deploy.sh reads docker-compose.yml at that tag);
+#  - publishing a GitHub release (tag vX.Y.Z);
+#  - "Run workflow": redeploys an existing version, e.g. to roll back when no migration ran in between
+#    (see docs/MIGRATIONS.md).
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       version:
-        description: Version to (re)deploy, e.g. 1.2.0 (must already exist as a release tag v1.2.0)
+        description: Version to (re)deploy, e.g. 1.2.0 or 1.0.0-main.57.abc1234 (tag v<version> must exist)
         required: true
       rebuild:
         description: Rebuild and push the image even if it exists
@@ -25,27 +32,63 @@ concurrency:
 
 jobs:
   image:
+    # From CI only: successful runs for pushes to main of this repository (not PRs, not forks).
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write # create the v<version> tag for pushes to main
       packages: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
       image: ${{ steps.meta.outputs.image }}
     steps:
+      - name: Version for main push
+        id: main
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.event.workflow_run.run_number }}
+        run: |
+          base="$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${SHA}" --jq .content | base64 -d | jq -r .version)"
+          base="${base%%-*}"
+          echo "version=${base}-main.${RUN}.${SHA:0:7}" >> "$GITHUB_OUTPUT"
+
       - name: Resolve version
         id: meta
         env:
           TAG: ${{ github.event.release.tag_name }}
           INPUT: ${{ inputs.version }}
+          MAIN: ${{ steps.main.outputs.version }}
         run: |
-          v="${TAG:-$INPUT}"; v="${v#v}"
+          v="${TAG:-${MAIN:-$INPUT}}"; v="${v#v}"
           if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Release tag must look like v1.2.0 (got '${TAG:-$INPUT}')"; exit 1
+            echo "::error::Release tag must look like v1.2.0 (got '${TAG:-${MAIN:-$INPUT}}')"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:$v" >> "$GITHUB_OUTPUT"
+
+      # Tags created with the workflow token trigger no other workflow, so this cannot loop.
+      - name: Tag main commit
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if existing="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" --jq .object.sha 2>/dev/null)"; then
+            [[ "$existing" == "$SHA" ]] || { echo "::error::Tag v${VERSION} exists on another commit"; exit 1; }
+            echo "Tag v${VERSION} already exists (re-run)."
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/v${VERSION}" -f sha="$SHA" >/dev/null
+            echo "Created tag v${VERSION} -> ${SHA}"
+          fi
 
       # The workflow token is enough for a new package. If the package already exists without this
       # repository in its Actions access list, the push is denied: fix that in the package settings

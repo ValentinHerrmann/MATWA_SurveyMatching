@@ -66,7 +66,7 @@
 <div class="space-y-6">
   <section class="card space-y-4">
     <h2 class="font-semibold">{t('files.upload')}</h2>
-    <p class="text-sm text-slate-600 dark:text-slate-400">{t('files.intro')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('files.intro')}</p>
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
         <label class="label" for="vis">{t('files.visibility')}</label>
@@ -89,7 +89,7 @@
     {#each queue as q, i (i)}
       <div class="text-sm">
         <div class="flex justify-between"><span class="truncate">{q.name}</span><span>{formatBytes(q.size)}</span></div>
-        {#if q.error}<p class="text-rose-600">{q.error}</p>{:else}<progress class="w-full" max="1" value={q.progress}></progress>{/if}
+        {#if q.error}<p class="text-red-600 dark:text-red-400">{q.error}</p>{:else}<progress class="w-full" max="1" value={q.progress}></progress>{/if}
       </div>
     {/each}
   </section>
@@ -111,11 +111,11 @@
             {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
           </select>
           <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
-          <button class="btn-ghost btn-sm text-rose-600" onclick={() => remove(f)}>{t('common.delete')}</button>
+          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
         </div>
       </div>
     {:else}
-      <div class="card text-center text-sm text-slate-500">{t('files.empty')}</div>
+      <div class="card text-center text-sm text-neutral-500">{t('files.empty')}</div>
     {/each}
   </section>
 </div>

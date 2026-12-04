@@ -196,17 +196,17 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h2 class="font-semibold">1. {t('matching.step1')}</h2>
-        <p class="text-sm text-slate-600 dark:text-slate-400">{t('matching.step1Hint')}</p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('matching.step1Hint')}</p>
       </div>
       <button class="btn-primary" onclick={prepare} disabled={main.busy || running}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
     </div>
     {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
     {#if inst}
       <dl class="grid gap-3 text-sm sm:grid-cols-4">
-        <div><dt class="text-slate-500">{t('overview.submissions')}</dt><dd class="text-lg font-semibold">{Object.keys(inst.studentMap).length}</dd></div>
-        <div><dt class="text-slate-500">{t('overview.projects')}</dt><dd class="text-lg font-semibold">{Object.keys(inst.projectMap).length}</dd></div>
-        <div><dt class="text-slate-500">{t('overview.capacity')}</dt><dd class="text-lg font-semibold">{inst.totalCapacity}</dd></div>
-        <div><dt class="text-slate-500">{t('matching.excluded')}</dt><dd class="text-lg font-semibold">{inst.excluded.length}</dd></div>
+        <div><dt class="text-neutral-500">{t('overview.submissions')}</dt><dd class="text-lg font-semibold">{Object.keys(inst.studentMap).length}</dd></div>
+        <div><dt class="text-neutral-500">{t('overview.projects')}</dt><dd class="text-lg font-semibold">{Object.keys(inst.projectMap).length}</dd></div>
+        <div><dt class="text-neutral-500">{t('overview.capacity')}</dt><dd class="text-lg font-semibold">{inst.totalCapacity}</dd></div>
+        <div><dt class="text-neutral-500">{t('matching.excluded')}</dt><dd class="text-lg font-semibold">{inst.excluded.length}</dd></div>
       </dl>
       {#if Object.keys(inst.studentMap).length > inst.totalCapacity}
         <p class="alert-warn">{t('overview.capacityWarning', { n: Object.keys(inst.studentMap).length - inst.totalCapacity })}</p>
@@ -223,8 +223,8 @@
       </div>
       {#if showText}
         <div class="grid gap-3 md:grid-cols-2">
-          <pre class="max-h-72 overflow-auto rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">{inst.text}</pre>
-          <pre class="max-h-72 overflow-auto rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">{legend}</pre>
+          <pre class="max-h-72 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{inst.text}</pre>
+          <pre class="max-h-72 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{legend}</pre>
         </div>
       {/if}
     {/if}
@@ -234,7 +234,7 @@
     <section class="card space-y-4">
       <div>
         <h2 class="font-semibold">2. {t('matching.step2')}</h2>
-        <p class="text-sm text-slate-600 dark:text-slate-400">{t('matching.step2Hint')}</p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('matching.step2Hint')}</p>
       </div>
       {#if !algs}
         <div class="flex flex-wrap gap-2">
@@ -247,10 +247,10 @@
           {#each Object.entries(algs) as [name, desc] (name)}
             <label class="flex items-start gap-2 text-sm">
               <input type="checkbox" class="mt-1" bind:checked={selected[name]} disabled={running} />
-              <span class="flex-1"><span class="font-medium">{name}</span><br /><span class="text-xs text-slate-500">{desc}</span></span>
+              <span class="flex-1"><span class="font-medium">{name}</span><br /><span class="text-xs text-neutral-500">{desc}</span></span>
               {#if runState[name]}
-                <span class="text-xs {runState[name].status === 'error' ? 'text-rose-600' : runState[name].status === 'done' ? 'text-emerald-600' : 'text-slate-500'}">
-                  {runState[name].status === 'running' ? '⏳ ' + t('matching.running') : runState[name].status === 'done' ? '✓ ' + t('matching.done') : '✕ ' + runState[name].message}
+                <span class="text-xs {runState[name].status === 'error' ? 'text-red-600 dark:text-red-400' : runState[name].status === 'done' ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}">
+                  {runState[name].status === 'running' ? t('matching.running') + ' …' : runState[name].status === 'done' ? '✓ ' + t('matching.done') : '✕ ' + runState[name].message}
                 </span>
               {/if}
             </label>
@@ -269,7 +269,7 @@
   <section class="card space-y-4">
     <div>
       <h2 class="font-semibold">3. {t('matching.step3')}</h2>
-      <p class="text-sm text-slate-600 dark:text-slate-400">{t('matching.step3Hint')}</p>
+      <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('matching.step3Hint')}</p>
     </div>
     {#if survey.status === 'published'}
       <div class="alert-success flex flex-wrap items-center justify-between gap-2">
@@ -284,33 +284,33 @@
       <p class="alert-warn">{t('matching.closeFirst')}</p>
     {/if}
     {#if allocations.length === 0}
-      <p class="text-sm text-slate-500">{t('matching.noAllocations')}</p>
+      <p class="text-sm text-neutral-500">{t('matching.noAllocations')}</p>
     {/if}
     <div class="grid gap-3 lg:grid-cols-2">
       {#each allocations.slice().reverse() as a (a.id)}
-        <article class="rounded-2xl border p-4 {a.published ? 'border-brand-400 ring-2 ring-brand-200 dark:ring-brand-900' : 'border-slate-200 dark:border-slate-800'}">
+        <article class="rounded-md border p-4 {a.published ? 'border-brand-400 ring-2 ring-brand-200 dark:ring-brand-900' : 'border-neutral-200 dark:border-neutral-800'}">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="font-semibold break-words">#{a.id} · {a.algorithm}</p>
-              <p class="text-xs text-slate-500">{t(`matching.source.${a.source}`)} · {formatDate(a.createdAt, i18n.locale)}{a.label ? ` · ${a.label}` : ''}</p>
+              <p class="text-xs text-neutral-500">{t(`matching.source.${a.source}`)} · {formatDate(a.createdAt, i18n.locale)}{a.label ? ` · ${a.label}` : ''}</p>
             </div>
             <div class="flex gap-1">
-              {#if a.published}<span class="badge bg-brand-100 text-brand-800">{t('state.published')}</span>{/if}
-              {#if a.stale}<span class="badge bg-amber-100 text-amber-800" title={t('matching.staleHint')}>{t('matching.stale')}</span>{/if}
+              {#if a.published}<span class="badge bg-brand-100 dark:bg-brand-950/40 text-brand-800 dark:text-brand-300">{t('state.published')}</span>{/if}
+              {#if a.stale}<span class="badge bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300" title={t('matching.staleHint')}>{t('matching.stale')}</span>{/if}
             </div>
           </div>
           <dl class="my-3 grid grid-cols-4 gap-2 text-center text-xs">
-            <div><dt class="text-slate-500">{t('matching.matched')}</dt><dd class="text-base font-semibold">{a.stats.matched}</dd></div>
-            <div><dt class="text-slate-500">{t('matching.unmatched')}</dt><dd class="text-base font-semibold {a.stats.unmatched ? 'text-rose-600' : ''}">{a.stats.unmatched}</dd></div>
-            <div><dt class="text-slate-500">{t('matching.firstChoice')}</dt><dd class="text-base font-semibold">{a.stats.profile[0] ?? 0}</dd></div>
-            <div><dt class="text-slate-500">{t('matching.avgRank')}</dt><dd class="text-base font-semibold">{a.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
+            <div><dt class="text-neutral-500">{t('matching.matched')}</dt><dd class="text-base font-semibold">{a.stats.matched}</dd></div>
+            <div><dt class="text-neutral-500">{t('matching.unmatched')}</dt><dd class="text-base font-semibold {a.stats.unmatched ? 'text-red-600 dark:text-red-400' : ''}">{a.stats.unmatched}</dd></div>
+            <div><dt class="text-neutral-500">{t('matching.firstChoice')}</dt><dd class="text-base font-semibold">{a.stats.profile[0] ?? 0}</dd></div>
+            <div><dt class="text-neutral-500">{t('matching.avgRank')}</dt><dd class="text-base font-semibold">{a.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
           </dl>
           <ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} total={a.stats.matched + a.stats.unmatched} />
           <div class="mt-3 flex flex-wrap gap-1">
             <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('common.details')}</button>
             <button class="btn-secondary btn-sm" disabled={a.stale} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
             <button class="btn-primary btn-sm" disabled={main.busy || a.stale || !canPublishState || a.published} onclick={() => publish(a)}>{t('matching.publish')}</button>
-            <button class="btn-ghost btn-sm text-rose-600" disabled={main.busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
+            <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={main.busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
           </div>
         </article>
       {/each}
@@ -320,7 +320,7 @@
 
 <Modal bind:open={pasteOpen} title={t('matching.pasteTitle')} wide>
   <div class="space-y-3">
-    <p class="text-sm text-slate-600 dark:text-slate-400">{t('matching.pasteHint')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('matching.pasteHint')}</p>
     <div>
       <label class="label" for="palg">{t('matching.algorithmName')}</label>
       <input id="palg" class="input" bind:value={pasteAlg} placeholder="Greedy (1-sided preferences)" />
@@ -338,14 +338,14 @@
   {#if detail}
     {#if Object.keys(detail.stats.matwa).length}
       <dl class="mb-4 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
-        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div><dt class="text-slate-500">{k}</dt><dd class="font-mono">{v}</dd></div>{/each}
+        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div><dt class="text-neutral-500">{k}</dt><dd class="font-mono">{v}</dd></div>{/each}
       </dl>
     {/if}
     <table class="w-full text-left text-sm">
-      <thead class="text-xs text-slate-500 uppercase"><tr><th class="py-1">{t('student.name')}</th><th>{t('matching.project')}</th><th>{t('matching.rank')}</th></tr></thead>
+      <thead class="text-xs text-neutral-500 uppercase"><tr><th class="py-1">{t('student.name')}</th><th>{t('matching.project')}</th><th>{t('matching.rank')}</th></tr></thead>
       <tbody>
         {#each detail.assignments.slice().sort((x, y) => (names.get(x.submissionId) ?? '').localeCompare(names.get(y.submissionId) ?? '')) as x (x.submissionId)}
-          <tr class="border-t border-slate-100 dark:border-slate-800">
+          <tr class="border-t border-neutral-100 dark:border-neutral-800">
             <td class="py-1">{names.get(x.submissionId) ?? x.submissionId}</td>
             <td>{x.projectId === null ? '—' : titles.get(x.projectId)}</td>
             <td>{rankOf(x.submissionId, x.projectId) ?? '—'}</td>
@@ -357,16 +357,16 @@
 </Modal>
 
 <Modal bind:open={editOpen} title={t('matching.adjustTitle')} wide>
-  <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">{t('matching.adjustHint')}</p>
+  <p class="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t('matching.adjustHint')}</p>
   <div class="mb-3 flex flex-wrap gap-2 text-xs">
     {#each activeProjects as p (p.id)}
-      <span class="badge {(editLoad.get(p.id) ?? 0) > p.capacity ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}">{p.title}: {editLoad.get(p.id) ?? 0}/{p.capacity}</span>
+      <span class="badge normal-case {(editLoad.get(p.id) ?? 0) > p.capacity ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}">{p.title}: {editLoad.get(p.id) ?? 0}/{p.capacity}</span>
     {/each}
   </div>
   <table class="w-full text-left text-sm">
     <tbody>
       {#each Object.keys(editAssign).map(Number).sort((x, y) => (names.get(x) ?? '').localeCompare(names.get(y) ?? '')) as sid (sid)}
-        <tr class="border-t border-slate-100 dark:border-slate-800">
+        <tr class="border-t border-neutral-100 dark:border-neutral-800">
           <td class="py-1.5 pr-2">{names.get(sid)}</td>
           <td class="py-1.5">
             <select class="input py-1" bind:value={editAssign[sid]} aria-label={names.get(sid)}>

@@ -1,51 +1,63 @@
 @import 'tailwindcss';
 
+/* Dark mode follows the `dark` class on <html> (set before first paint in app.html, toggled in the header). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-300: #a5b4fc;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
-  --color-brand-800: #3730a3;
-  --color-brand-900: #312e81;
-  --color-brand-950: #1e1b4b;
+  --font-serif: 'Source Serif 4', 'Source Serif Pro', Charter, 'Bitstream Charter', Cambria, Georgia, 'Times New Roman', serif;
+  /* Petrol / navy: sober institutional accent. */
+  --color-brand-50: #f0f5f8;
+  --color-brand-100: #dbe7ee;
+  --color-brand-200: #b8cfdc;
+  --color-brand-300: #8eb0c4;
+  --color-brand-400: #5f8ba6;
+  --color-brand-500: #3d6d8b;
+  --color-brand-600: #285673;
+  --color-brand-700: #1f465f;
+  --color-brand-800: #19384c;
+  --color-brand-900: #142d3d;
+  --color-brand-950: #0c1c27;
 }
 
 @layer base {
   html {
-    @apply bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200;
+    color-scheme: light;
+    @apply bg-neutral-100 text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-200;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  h1, h2 {
+    @apply font-serif tracking-normal;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-500;
+    @apply outline-2 outline-offset-2 outline-brand-600 dark:outline-brand-400;
   }
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900;
+  @apply rounded-md border border-neutral-200 bg-white p-5 sm:p-6 dark:border-neutral-800 dark:bg-neutral-900;
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition select-none disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
+  @apply btn border border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800 active:bg-brand-900 dark:border-brand-500 dark:bg-brand-500 dark:hover:border-brand-400 dark:hover:bg-brand-400;
 }
 
 @utility btn-secondary {
-  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+  @apply btn border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800;
 }
 
 @utility btn-danger {
-  @apply btn bg-rose-600 text-white hover:bg-rose-700;
+  @apply btn border border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-600 dark:bg-red-600 dark:hover:bg-red-500;
 }
 
 @utility btn-ghost {
-  @apply btn text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
+  @apply btn text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white;
 }
 
 @utility btn-sm {
@@ -53,62 +65,86 @@
 }
 
 @utility input {
-  @apply block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none dark:border-slate-700 dark:bg-slate-950;
+  @apply block w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950;
 }
 
 @utility label {
-  @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300;
+  @apply mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300;
 }
 
 @utility hint {
-  @apply mt-1 text-xs text-slate-500 dark:text-slate-400;
+  @apply mt-1 text-xs text-neutral-500 dark:text-neutral-400;
 }
 
 @utility badge {
-  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  @apply inline-flex items-center gap-1 rounded-sm border border-current/25 px-1.5 py-px text-[11px] font-semibold tracking-wide uppercase;
 }
 
 @utility alert {
-  @apply rounded-xl border px-4 py-3 text-sm;
+  @apply rounded-sm border border-l-4 px-4 py-3 text-sm;
 }
 
 @utility alert-error {
-  @apply alert border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200;
+  @apply alert border-red-200 border-l-red-700 bg-red-50 text-red-900 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/40 dark:text-red-200;
 }
 
 @utility alert-warn {
-  @apply alert border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200;
+  @apply alert border-amber-200 border-l-amber-600 bg-amber-50 text-amber-950 dark:border-amber-900 dark:border-l-amber-500 dark:bg-amber-950/30 dark:text-amber-200;
 }
 
 @utility alert-info {
-  @apply alert border-brand-200 bg-brand-50 text-brand-900 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-100;
+  @apply alert border-brand-200 border-l-brand-700 bg-brand-50 text-brand-950 dark:border-brand-900 dark:border-l-brand-400 dark:bg-brand-950/40 dark:text-brand-100;
 }
 
 @utility alert-success {
-  @apply alert border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200;
+  @apply alert border-emerald-200 border-l-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:border-l-emerald-500 dark:bg-emerald-950/30 dark:text-emerald-200;
+}
+
+/*
+ * Rendered Markdown is laid out as an A4 sheet: 210 mm wide (shrinking with its container on small
+ * screens), with margins that scale like a real page (20 mm of 210 mm) and document typography.
+ * The wrapper is a size container so the margins follow the sheet's width, not the viewport.
+ */
+@utility md-page {
+  @apply w-full;
+  container-type: inline-size;
+  max-width: 210mm;
 }
 
 @utility prose-md {
-  @apply text-sm leading-relaxed;
+  @apply border border-neutral-200 bg-white font-serif text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100;
+  padding: clamp(1rem, 9.5cqi, 20mm);
+  font-size: 11pt;
+  line-height: 1.55;
+  overflow-wrap: break-word;
 }
 
 @layer components {
-  .prose-md h1 { @apply mt-4 mb-2 text-xl font-bold; }
-  .prose-md h2 { @apply mt-4 mb-2 text-lg font-bold; }
-  .prose-md h3 { @apply mt-3 mb-1 text-base font-semibold; }
-  .prose-md p { @apply my-2; }
-  .prose-md ul { @apply my-2 list-disc pl-6; }
-  .prose-md ol { @apply my-2 list-decimal pl-6; }
-  .prose-md a { @apply text-brand-600 underline dark:text-brand-400; }
-  .prose-md code { @apply rounded bg-slate-100 px-1 py-0.5 text-[0.85em] dark:bg-slate-800; }
-  .prose-md pre { @apply my-2 overflow-x-auto rounded-xl bg-slate-100 p-3 dark:bg-slate-800; }
-  .prose-md blockquote { @apply my-2 border-l-4 border-slate-300 pl-3 text-slate-600 dark:border-slate-700 dark:text-slate-400; }
-  .prose-md table { @apply my-2 w-full text-left text-sm; }
-  .prose-md th, .prose-md td { @apply border border-slate-200 px-2 py-1 dark:border-slate-700; }
+  .prose-md > :first-child { margin-top: 0; }
+  .prose-md > :last-child { margin-bottom: 0; }
+  .prose-md h1 { @apply mt-6 mb-3 text-[18pt] leading-tight font-semibold; }
+  .prose-md h2 { @apply mt-5 mb-2 text-[14pt] leading-snug font-semibold; }
+  .prose-md h3 { @apply mt-4 mb-1 text-[12pt] font-semibold; }
+  .prose-md p { @apply my-[0.6em]; text-align: justify; hyphens: auto; }
+  .prose-md ul { @apply my-[0.6em] list-disc pl-6; }
+  .prose-md ol { @apply my-[0.6em] list-decimal pl-6; }
+  .prose-md li { @apply my-[0.2em]; }
+  .prose-md a { @apply text-brand-700 underline underline-offset-2 dark:text-brand-300; }
+  .prose-md code { @apply rounded-sm bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-neutral-800; }
+  .prose-md pre { @apply my-3 overflow-x-auto rounded-sm border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800; }
+  .prose-md pre code { @apply bg-transparent p-0; }
+  .prose-md blockquote { @apply my-3 border-l-2 border-neutral-400 pl-4 text-neutral-600 italic dark:border-neutral-600 dark:text-neutral-400; }
+  .prose-md hr { @apply my-6 border-neutral-300 dark:border-neutral-700; }
+  .prose-md table { @apply my-3 w-full border-collapse text-left text-[10pt]; }
+  .prose-md th { @apply border-b-2 border-neutral-800 px-2 py-1 font-semibold dark:border-neutral-300; }
+  .prose-md td { @apply border-b border-neutral-200 px-2 py-1 dark:border-neutral-700; }
   .prose-md img { @apply max-w-full; }
 }
 
 @media print {
+  @page { size: A4; margin: 20mm; }
   .no-print { display: none !important; }
   html { background: white; }
+  .md-page { max-width: none; }
+  .prose-md { border: 0; padding: 0; }
 }

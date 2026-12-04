@@ -97,7 +97,7 @@ cd /opt/matwa && docker compose down
 cp data/app.db data/app.db.broken && cp data/backups/pre-vX-to-vY-<time>.db data/app.db && rm -f data/app.db-wal data/app.db-shm && chown 1000:1000 data/app.db
 ```
 
-Then deploy the previous version with **Actions → Release → Run workflow** (version e.g. `1.0.0`), or
+Then deploy the previous version with **Actions → Release → Run workflow** (version e.g. `1.0.0` or `1.0.0-main.57.abc1234`; see the `v…` tags), or
 directly on the VPS:
 
 ```bash

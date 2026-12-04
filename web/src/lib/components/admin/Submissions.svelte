@@ -50,18 +50,18 @@
 <div class="space-y-4">
   <div class="flex flex-wrap items-center gap-2">
     <input class="input max-w-xs" placeholder={t('subs.filter')} bind:value={filter} aria-label={t('subs.filter')} />
-    <span class="text-sm text-slate-500">{t('admin.submissionsCount', { n: subs.length })}</span>
+    <span class="text-sm text-neutral-500">{t('admin.submissionsCount', { n: subs.length })}</span>
     <div class="ml-auto flex gap-2">
-      <a class="btn-secondary" href="/api/admin/{survey.slug}/export.csv?lang={i18n.locale}" download>⬇ CSV</a>
+      <a class="btn-secondary" href="/api/admin/{survey.slug}/export.csv?lang={i18n.locale}" download>CSV</a>
       <button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>
     </div>
   </div>
-  <p class="text-xs text-slate-500">{t('subs.lockHint')}</p>
+  <p class="text-xs text-neutral-500">{t('subs.lockHint')}</p>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
   <div class="card overflow-x-auto !p-0">
     <table class="w-full text-left text-sm">
-      <thead class="border-b border-slate-200 text-xs text-slate-500 uppercase dark:border-slate-800">
+      <thead class="border-b border-neutral-200 text-xs text-neutral-500 uppercase dark:border-neutral-800">
         <tr>
           <th class="px-4 py-3">{t('student.name')}</th>
           <th class="px-4 py-3">{t('subs.ranking')}</th>
@@ -71,33 +71,33 @@
       </thead>
       <tbody>
         {#each shown as s (s.id)}
-          <tr class="border-b border-slate-100 align-top last:border-0 dark:border-slate-800">
+          <tr class="border-b border-neutral-100 align-top last:border-0 dark:border-neutral-800">
             <td class="px-4 py-3">
               <p class="font-medium">{s.name}</p>
               <p class="mt-0.5 flex flex-wrap gap-1">
-                {#if !s.locked}<span class="badge bg-amber-100 text-amber-800">{t('subs.unlocked')}</span>{/if}
-                {#if s.source === 'admin'}<span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800">{t('subs.byAdmin')}</span>{/if}
+                {#if !s.locked}<span class="badge bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
+                {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
               </p>
-              {#if s.comment}<p class="mt-1 max-w-xs text-xs text-slate-500 italic">„{s.comment}“</p>{/if}
+              {#if s.comment}<p class="mt-1 max-w-xs text-xs text-neutral-500 italic">„{s.comment}“</p>{/if}
             </td>
             <td class="px-4 py-3">
               <ol class="list-decimal pl-4">
                 {#each s.ranking as id (id)}<li class={survey.projects.find((p) => p.id === id)?.withdrawn ? 'line-through opacity-60' : ''}>{titles.get(id)}</li>{/each}
               </ol>
             </td>
-            <td class="px-4 py-3 whitespace-nowrap text-slate-500">{formatDate(s.updatedAt, i18n.locale)}</td>
+            <td class="px-4 py-3 whitespace-nowrap text-neutral-500">{formatDate(s.updatedAt, i18n.locale)}</td>
             <td class="px-4 py-3">
               <div class="flex flex-wrap justify-end gap-1">
                 <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/submissions/${s.id}`, { locked: !s.locked }))}>
                   {s.locked ? t('subs.unlock') : t('subs.lock')}
                 </button>
                 <button class="btn-ghost btn-sm" onclick={() => openEdit(s)}>{t('common.edit')}</button>
-                <button class="btn-ghost btn-sm text-rose-600" disabled={act.busy} onclick={() => remove(s)}>{t('common.delete')}</button>
+                <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy} onclick={() => remove(s)}>{t('common.delete')}</button>
               </div>
             </td>
           </tr>
         {:else}
-          <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">{t('subs.empty')}</td></tr>
+          <tr><td colspan="4" class="px-4 py-8 text-center text-neutral-500">{t('subs.empty')}</td></tr>
         {/each}
       </tbody>
     </table>

@@ -19,28 +19,30 @@
 
 <svelte:head><title>{t('app.name')}</title></svelte:head>
 
-<section class="mx-auto max-w-3xl text-center">
-  <h1 class="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-white">{t('home.title')}</h1>
-  <p class="mt-4 text-lg text-slate-600 dark:text-slate-400">{t('home.subtitle')}</p>
-  <div class="mt-8 flex flex-wrap justify-center gap-3">
-    <a href="/new" class="btn-primary px-6 py-3 text-base">{t('home.create')}</a>
-  </div>
-</section>
-
-<section class="mx-auto mt-12 grid max-w-4xl gap-4 sm:grid-cols-3">
-  {#each [['📝', 'home.step1'], ['🎯', 'home.step2'], ['📣', 'home.step3']] as const as [icon, key] (key)}
-    <div class="card">
-      <div class="text-2xl" aria-hidden="true">{icon}</div>
-      <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{t(key)}</p>
+<div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+  <section class="card">
+    <h1 class="text-3xl font-semibold text-neutral-900 sm:text-4xl dark:text-white">{t('home.title')}</h1>
+    <p class="mt-4 max-w-prose text-base text-neutral-600 dark:text-neutral-400">{t('home.subtitle')}</p>
+    <div class="mt-6">
+      <a href="/new" class="btn-primary px-5 py-2.5 text-base">{t('home.create')}</a>
     </div>
-  {/each}
-</section>
 
-<section class="card mx-auto mt-8 max-w-xl">
-  <h2 class="font-semibold">{t('home.haveLink')}</h2>
-  <form class="mt-3 flex gap-2" onsubmit={openLink}>
-    <input class="input" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
-    <button class="btn-secondary">{t('home.open')}</button>
-  </form>
-  {#if linkError}<p class="mt-2 text-sm text-rose-600">{t('home.badLink')}</p>{/if}
-</section>
+    <ol class="mt-10 grid border-t border-neutral-200 sm:grid-cols-3 dark:border-neutral-800">
+      {#each ['home.step1', 'home.step2', 'home.step3'] as const as key, i (key)}
+        <li class="border-neutral-200 py-4 sm:pr-6 sm:not-first:border-l sm:not-first:pl-6 dark:border-neutral-800">
+          <span class="font-serif text-2xl font-semibold text-brand-700 dark:text-brand-300">{i + 1}</span>
+          <p class="mt-1 text-sm text-neutral-700 dark:text-neutral-300">{t(key)}</p>
+        </li>
+      {/each}
+    </ol>
+  </section>
+
+  <section class="card self-start">
+    <h2 class="text-lg font-semibold">{t('home.haveLink')}</h2>
+    <form class="mt-3 flex gap-2" onsubmit={openLink}>
+      <input class="input" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
+      <button class="btn-secondary">{t('home.open')}</button>
+    </form>
+    {#if linkError}<p class="mt-2 text-sm text-red-700 dark:text-red-400">{t('home.badLink')}</p>{/if}
+  </section>
+</div>

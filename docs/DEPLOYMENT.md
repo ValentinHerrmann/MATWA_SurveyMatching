@@ -3,12 +3,19 @@
 How a deploy works:
 
 ```
-GitHub release vX.Y.Z ──> GitHub Actions: build image, smoke test, push to ghcr.io
+push to main (CI green) ┐
+GitHub release vX.Y.Z  ─┴─> GitHub Actions: build image, smoke test, push to ghcr.io
                                          └─ SSH (locked-down key) ─> VPS: /opt/matwa/deploy.sh deploy X.Y.Z
                                                                           ├─ docker compose pull + up -d
                                                                           └─ wait until /api/health reports X.Y.Z
 Browser ─> Cloudflare (proxy, TLS) ─> Caddy on the VPS (:443) ─> container on 127.0.0.1:3000
 ```
+
+Every push to `main` is deployed as soon as the CI workflow has passed on that commit. Such a deploy
+gets the version `<package.json version>-main.<CI run number>.<short sha>` (e.g. `1.0.0-main.57.e5bafb8`)
+and the workflow creates the tag `v1.0.0-main.57.e5bafb8` for it, so it can be redeployed later.
+If several pushes arrive while a deploy runs, only the newest one is deployed next. Publishing a
+GitHub release (`v1.1.0`) still deploys a named version.
 
 The VPS never compiles anything. Each deploy is a pinned, smoke-tested image. The SSH key stored in
 GitHub can only run `deploy <version>` or `status`: no shell, no port forwarding.
@@ -164,31 +171,31 @@ In the repository: **Settings → Environments → New environment** `production
 
 After that, delete the private key file from your computer, or keep it in a password manager.
 
-## 7. First release
+## 7. First deploy
 
-1. Merge the pull request into `main`.
-2. Go to **Releases → Draft a new release**.
-   - **Choose a tag:** type `v1.0.0` and select "Create new tag on publish".
-   - **Target:** `main`.
-   - Click **Publish release**.
-3. Open **Actions → Release**. Job `image` builds, smoke-tests and pushes
-   `ghcr.io/valentinherrmann/matwa_surveymatching:1.0.0`; job `deploy` then runs `deploy.sh` over SSH.
-4. **Only the first time:** the new package is private by default. Open the repository → **Packages** →
+1. Merge the pull request into `main` (or push to `main`). After the **CI** workflow has passed,
+   the **Release** workflow starts by itself.
+   - Alternatively publish a release: **Releases → Draft a new release**, tag `v1.0.0`
+     ("Create new tag on publish"), target `main`, **Publish release**.
+2. Open **Actions → Release**. Job `image` builds, smoke-tests and pushes
+   `ghcr.io/valentinherrmann/matwa_surveymatching:<version>`; job `deploy` then runs `deploy.sh` over SSH.
+3. **Only the first time:** the new package is private by default. Open the repository → **Packages** →
    `matwa_surveymatching` → **Package settings** → **Change visibility → Public**. Then click
    **Re-run failed jobs** if the deploy job failed on `docker compose pull`.
    - Alternative if you want a private package: on the VPS, as `matwa-deploy`, run
      `docker login ghcr.io` with a GitHub token that has only `read:packages`.
-5. Check that it works:
-   - `https://survey.example.org/api/health` shows `"version":"1.0.0"`;
+4. Check that it works:
+   - `https://survey.example.org/api/health` shows the deployed version (e.g. `"version":"1.0.0-main.1.e5bafb8"`);
    - you can create a survey at `https://survey.example.org/new` with your `CREATION_KEY`.
 
 ## Day-to-day operations
 
 | Task | How |
 |---|---|
-| **Deploy a new version** | Publish a new release (`v1.1.0`, …). Database migrations run automatically after a verified backup. |
+| **Deploy a new version** | Push or merge to `main`; it is deployed once CI passes. Or publish a release (`v1.1.0`, …) for a named version. Database migrations run automatically after a verified backup. |
+| **Pause automatic deploys** | Actions → Release → **⋯ → Disable workflow** (re-enable later). Or require a reviewer on the `production` environment (Settings → Environments) to approve each deploy. |
 | **Status** | `ssh -i matwa-deploy matwa-deploy@vps.example.org status` |
-| **Redeploy or roll back (no migrations in between)** | Actions → Release → **Run workflow** → version `1.0.0` |
+| **Redeploy or roll back (no migrations in between)** | Actions → Release → **Run workflow** → a version from the `v…` tags, e.g. `1.0.0-main.57.e5bafb8` or `1.0.0` |
 | **Roll back across a migration** | Restore the pre-migration backup first; see [MIGRATIONS.md](MIGRATIONS.md#restoring-a-backup-rollback). The old version refuses to start on a newer database, so nothing breaks silently. |
 | **Logs** | On the VPS: `cd /opt/matwa && docker compose logs -f app` |
 | **Lost admin link/PIN** | On the VPS: `cd /opt/matwa && docker compose exec app node dist/cli.js reset-admin <slug>` |
@@ -202,7 +209,7 @@ After that, delete the private key file from your computer, or keep it in a pass
 
 GitHub refused to let the workflow write the package. The build and smoke test passed, and nothing
 was deployed. Fix it with option A, B or C, then open the failed run and click **Re-run failed jobs**
-(or publish the release again).
+(or push to `main` again).
 
 **A. The package already exists but is not linked to this repository** (the usual cause, e.g. after an
 earlier push from your computer or from a deleted repository):

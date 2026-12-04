@@ -50,12 +50,12 @@
 
 <div class="space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <p class="text-sm text-slate-600 dark:text-slate-400">{t('projects.intro')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.intro')}</p>
     <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
   </div>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   {#if survey.projects.length === 0}
-    <div class="card text-center text-sm text-slate-500">{t('projects.empty')}</div>
+    <div class="card text-center text-sm text-neutral-500">{t('projects.empty')}</div>
   {/if}
   <ul class="space-y-2">
     {#each survey.projects as p, idx (p.id)}
@@ -66,9 +66,9 @@
         </div>
         <div class="min-w-0 flex-1">
           <p class="font-medium break-words">{p.title}
-            {#if p.withdrawn}<span class="badge ml-1 bg-slate-200 text-slate-600 dark:bg-slate-800">{t('projects.withdrawn')}</span>{/if}
+            {#if p.withdrawn}<span class="badge ml-1 bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
           </p>
-          <p class="text-xs text-slate-500">{t('rank.places', { n: p.capacity })} · {t('projects.files', { n: fileCount(p.id) })}</p>
+          <p class="text-xs text-neutral-500">{t('rank.places', { n: p.capacity })} · {t('projects.files', { n: fileCount(p.id) })}</p>
         </div>
         <div class="flex flex-wrap gap-1">
           <button class="btn-secondary btn-sm" onclick={() => openEdit(p)}>{t('common.edit')}</button>
@@ -77,7 +77,7 @@
           {:else}
             <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
           {/if}
-          <button class="btn-ghost btn-sm text-rose-600" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
+          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
         </div>
       </li>
     {/each}
@@ -100,7 +100,7 @@
         <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
       </div>
       {#if preview}
-        <div class="input min-h-40"><Markdown source={editing.descriptionMd || '—'} /></div>
+        <Markdown source={editing.descriptionMd || '—'} />
       {:else}
         <textarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} maxlength="20000"></textarea>
         <p class="hint">{t('field.markdownHint')} {t('projects.filesHint')}</p>

@@ -2,42 +2,61 @@
   import '../app.css';
   import { onMount, type Snippet } from 'svelte';
   import { i18n, initLocale, setLocale, t } from '$lib/i18n/index.svelte';
+  import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
 
   let { children }: { children: Snippet } = $props();
   let ready = $state(false);
   onMount(() => {
     initLocale();
+    initTheme();
     ready = true;
   });
 </script>
 
 <div class="flex min-h-screen flex-col">
-  <header class="no-print border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
-    <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-      <a href="/" class="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+  <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 dark:border-t-brand-500 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
+    <div class="flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+      <a href="/" class="flex items-center gap-3 text-neutral-900 dark:text-white">
         <img src="/favicon.svg" alt="" class="h-7 w-7" />
-        <span>{t('app.name')}</span>
+        <span class="font-serif text-lg font-semibold">{t('app.name')}</span>
       </a>
-      <div class="flex items-center gap-1 text-sm" role="group" aria-label={t('app.language')}>
-        {#each ['de', 'en'] as const as l (l)}
+      <div class="flex items-center gap-4">
+      <button
+        class="rounded p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+        onclick={toggleTheme}
+        aria-label={theme.dark ? t('app.toLight') : t('app.toDark')}
+        title={theme.dark ? t('app.toLight') : t('app.toDark')}
+      >
+        {#if theme.dark}
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
+        {:else}
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+        {/if}
+      </button>
+      <div class="flex items-center text-sm" role="group" aria-label={t('app.language')}>
+        {#each ['de', 'en'] as const as l, i (l)}
+          {#if i > 0}<span class="px-1 text-neutral-300 dark:text-neutral-600" aria-hidden="true">|</span>{/if}
           <button
-            class="rounded-lg px-2 py-1 font-medium {i18n.locale === l
-              ? 'bg-brand-100 text-brand-800 dark:bg-brand-900 dark:text-brand-100'
-              : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}"
+            class="px-1 py-0.5 font-medium {i18n.locale === l
+              ? 'text-brand-700 underline decoration-2 underline-offset-4 dark:text-brand-300'
+              : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}"
             aria-pressed={i18n.locale === l}
             onclick={() => setLocale(l)}>{l.toUpperCase()}</button
           >
         {/each}
       </div>
+      </div>
     </div>
   </header>
-  <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-10">
+  <main class="w-full flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
     {#if ready}
       {@render children()}
     {/if}
   </main>
-  <footer class="no-print border-t border-slate-200 py-4 text-center text-xs text-slate-500 dark:border-slate-800">
-    {t('app.footer')}
-    <a class="underline" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">MATWA</a>
+  <footer class="no-print border-t border-neutral-200 bg-white text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
+    <div class="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 lg:px-8">
+      <span>{t('app.footer')}</span>
+      <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">MATWA</a>
+    </div>
   </footer>
 </div>

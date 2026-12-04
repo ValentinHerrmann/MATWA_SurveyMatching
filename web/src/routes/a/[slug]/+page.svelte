@@ -116,14 +116,14 @@
     <p class="hint">{t('admin.lostPin')}</p>
   </form>
 {:else if !survey}
-  <p class="text-center text-slate-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
   <div class="space-y-6">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p class="text-sm font-semibold tracking-wide text-brand-600 uppercase">{t('admin.title')}</p>
-        <h1 class="text-2xl font-bold break-words text-slate-900 dark:text-white">{survey.title}</h1>
-        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+        <p class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">{t('admin.title')}</p>
+        <h1 class="text-2xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-500">
           <StateBadge state={survey.effectiveState} />
           <span>{t('admin.submissionsCount', { n: survey.counts.submissions })}</span>
         </div>
@@ -131,15 +131,15 @@
       <button class="btn-ghost btn-sm" onclick={logout}>{t('admin.logout')}</button>
     </header>
 
-    <nav class="-mx-4 overflow-x-auto px-4" aria-label={t('admin.title')}>
-      <div class="flex min-w-max gap-1 rounded-2xl bg-slate-200/60 p-1 dark:bg-slate-800/60" role="tablist">
+    <nav class="overflow-x-auto border-b border-neutral-300 dark:border-neutral-700" aria-label={t('admin.title')}>
+      <div class="flex min-w-max gap-6" role="tablist">
         {#each tabs as k (k)}
           <button
             role="tab"
             aria-selected={tab === k}
-            class="rounded-xl px-3 py-1.5 text-sm font-medium transition {tab === k
-              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
-              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'}"
+            class="-mb-px border-b-2 px-0.5 pt-1 pb-2.5 text-sm font-medium transition-colors {tab === k
+              ? 'border-brand-700 text-brand-800 dark:border-brand-300 dark:text-white'
+              : 'border-transparent text-neutral-600 hover:border-neutral-400 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'}"
             onclick={() => selectTab(k)}>{t(`admin.tab.${k}` as MessageKey)}</button
           >
         {/each}
