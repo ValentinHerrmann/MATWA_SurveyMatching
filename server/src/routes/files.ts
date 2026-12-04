@@ -48,13 +48,35 @@ export function sanitizeFilename(raw: string): string {
   return name;
 }
 
-function detectMime(filename: string, head: Buffer, declared: string | undefined): string {
+/** Raster images that are served inline (e.g. embedded in Markdown). Never SVG: it can carry script. */
+export const INLINE_IMAGE_MIMES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/** Bytes needed by `detectImage`. */
+const HEAD_BYTES = 12;
+
+function detectImage(head: Buffer): string | null {
+  if (head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
+  const ascii = head.toString('latin1');
+  if (ascii.startsWith('GIF87a') || ascii.startsWith('GIF89a')) return 'image/gif';
+  if (head.length >= 12 && ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** Only images proven by their bytes at upload are served inline; older files may carry a merely declared image type. */
+export function servesAsImage(f: { mime: string; sniffed: boolean }): boolean {
+  return f.sniffed && INLINE_IMAGE_MIMES.includes(f.mime);
+}
+
+export function detectMime(filename: string, head: Buffer, declared: string | undefined): string {
   const lower = filename.toLowerCase();
   if (head.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  const image = detectImage(head);
+  if (image) return image;
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
   const d = (declared ?? '').split(';')[0]!.trim().toLowerCase();
-  // PDF must be proven by magic bytes; never trust a declared application/pdf.
-  if (/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(d) && d !== 'application/pdf') return d;
+  // PDF and inline images must be proven by magic bytes; never trust a declared type for them.
+  if (/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(d) && d !== 'application/pdf' && !INLINE_IMAGE_MIMES.includes(d)) return d;
   return 'application/octet-stream';
 }
 
@@ -127,7 +149,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
             cb(new ApiError(400, 'BAD_REQUEST', 'Body longer than Content-Length'));
             return;
           }
-          if (head.length < 8) head = Buffer.concat([head, chunk.subarray(0, 8 - head.length)]);
+          if (head.length < HEAD_BYTES) head = Buffer.concat([head, chunk.subarray(0, HEAD_BYTES - head.length)]);
           cb(null, chunk);
         },
       });
@@ -137,7 +159,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       if (count !== len) throw new ApiError(400, 'BAD_REQUEST', 'Upload incomplete');
       const mime = detectMime(filename, head, c.req.header('content-type'));
       renameSync(tmp, filePath(deps.filesDir, uuid));
-      db.prepare(`UPDATE files SET status = 'ready', meta_enc = ? WHERE uuid = ?`).run(sealFileMeta(fk, filename, mime), uuid);
+      db.prepare(`UPDATE files SET status = 'ready', meta_enc = ? WHERE uuid = ?`).run(sealFileMeta(fk, filename, mime, INLINE_IMAGE_MIMES.includes(mime)), uuid);
     } catch (e) {
       db.prepare('DELETE FROM files WHERE uuid = ?').run(uuid);
       unlinkQuiet(tmp);
@@ -173,7 +195,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     db.prepare(
       'UPDATE files SET meta_enc = ?, visibility = ?, project_id = ?, key_admin = ?, key_survey = ?, key_results = ? WHERE id = ?',
     ).run(
-      sealFileMeta(f.key, body.filename !== undefined ? sanitizeFilename(body.filename) : f.filename, f.mime),
+      sealFileMeta(f.key, body.filename !== undefined ? sanitizeFilename(body.filename) : f.filename, f.mime, f.sniffed),
       visibility,
       body.projectId === undefined ? f.row.project_id : body.projectId,
       wrapped.key_admin,
@@ -229,17 +251,22 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     if (!existsSync(path)) throw new ApiError(410, 'GONE', 'File is missing on the server');
 
     const isPdf = f.mime === 'application/pdf';
-    const inline = isPdf && c.req.query('download') !== '1';
+    const isImage = servesAsImage(f);
+    const inline = (isPdf || isImage) && c.req.query('download') !== '1';
     const headers: Record<string, string> = {
       'Content-Length': String(row.size),
       'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', f.filename),
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
+      // A uuid's content never changes, so embedded images may be cached (each fresh request is still access-checked).
+      'Cache-Control': isImage ? 'private, max-age=86400, immutable' : 'private, no-store',
     };
     if (isPdf) {
       headers['Content-Type'] = 'application/pdf';
       headers['Content-Security-Policy'] = "frame-ancestors 'self'";
       headers['X-Frame-Options'] = 'SAMEORIGIN';
+    } else if (isImage) {
+      headers['Content-Type'] = f.mime;
+      headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
     } else if (f.mime === 'text/markdown') {
       headers['Content-Type'] = 'text/plain; charset=utf-8';
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
