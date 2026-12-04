@@ -85,11 +85,11 @@ sudo -iu matwa-deploy
 ```
 
 ```bash
-cd /opt/matwa && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/deploy/deploy.sh && chmod 750 deploy.sh
+cd /opt/matwa && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/deploy/deploy.sh && chmod 750 deploy.sh
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/.env.example -o .env && chmod 600 .env
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/.env.example -o .env && chmod 600 .env
 ```
 
 Edit `/opt/matwa/.env` and set at least:
@@ -97,7 +97,7 @@ Edit `/opt/matwa/.env` and set at least:
 | Variable | Value |
 |---|---|
 | `PUBLIC_ORIGIN` | `https://survey.example.org` |
-| `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys |
+| `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys. **Or**, to let anyone create surveys without a key: leave it empty (`CREATION_KEY=`) and set `ALLOW_OPEN_CREATION=true`; then Turnstile is strongly recommended |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | the keys from step 1, or leave both empty |
 
 Leave `APP_VERSION` as it is; `deploy.sh` manages it.
@@ -111,7 +111,7 @@ install -m 640 -o root -g caddy origin.pem origin-key.pem /etc/caddy/
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_SurveyMatching/main/Caddyfile.example -o /etc/caddy/Caddyfile
+curl -fsSL https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/Caddyfile.example -o /etc/caddy/Caddyfile
 ```
 
 Edit `/etc/caddy/Caddyfile`:
@@ -186,7 +186,7 @@ After that, delete the private key file from your computer, or keep it in a pass
      `docker login ghcr.io` with a GitHub token that has only `read:packages`.
 4. Check that it works:
    - `https://survey.example.org/api/health` shows the deployed version (e.g. `"version":"1.0.0-main.1.e5bafb8"`);
-   - you can create a survey at `https://survey.example.org/new` with your `CREATION_KEY`.
+   - you can create a survey at `https://survey.example.org/new` (with your `CREATION_KEY`, if you set one).
 
 ## Day-to-day operations
 
@@ -216,7 +216,7 @@ was deployed. Fix it with option A, B or C, then open the failed run and click *
 earlier push from your computer or from a deleted repository):
 
 1. Open <https://github.com/ValentinHerrmann?tab=packages> and select `matwa_surveymatching`.
-2. **Package settings → Manage Actions access → Add repository** → `MATWA_SurveyMatching`,
+2. **Package settings → Manage Actions access → Add repository** → `MATWA_UI`,
    role **Write**.
 3. If you don't need the old images, you can instead **Delete this package** (bottom of the same
    page). The workflow then creates it again, linked to the repository.

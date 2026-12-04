@@ -53,6 +53,10 @@ function toConfig(e: z.infer<typeof envSchema>) {
   if (!e.CREATION_KEY && !e.ALLOW_OPEN_CREATION) {
     throw new ConfigError('CREATION_KEY is not set. Set it, or set ALLOW_OPEN_CREATION=true to allow anyone to create surveys.');
   }
+  if (e.CREATION_KEY && e.ALLOW_OPEN_CREATION) {
+    // Otherwise the key would still be required and ALLOW_OPEN_CREATION would silently do nothing.
+    throw new ConfigError('Set either CREATION_KEY or ALLOW_OPEN_CREATION=true, not both. For open creation, leave CREATION_KEY empty.');
+  }
   if (e.CREATION_KEY && e.CREATION_KEY.length < 12) throw new ConfigError('CREATION_KEY must be at least 12 characters');
   if (!e.PUBLIC_ORIGIN) throw new ConfigError('PUBLIC_ORIGIN is required (e.g. https://survey.example.org)');
   let url: URL;
