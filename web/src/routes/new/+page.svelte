@@ -260,6 +260,7 @@
       <button class="btn-primary px-6 py-2.5" disabled={busy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
+      <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>
     </div>
   </form>
 {/if}

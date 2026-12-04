@@ -154,8 +154,8 @@
 
     <NextStep {survey} allocations={data.allocations.length} goto={selectTab} share={() => (shareOpen = true)} reload={data.reloadAll} />
 
-    <div class="grid gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
-      <aside class="lg:sticky lg:top-4 lg:self-start">
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
+      <aside class="min-w-0 lg:sticky lg:top-4 lg:self-start">
         <AdminNav {survey} subs={data.subs} allocations={data.allocations} current={tab} goto={selectTab} />
       </aside>
       <section aria-label={t(`admin.tab.${tab}`)} class="min-w-0">

@@ -29,8 +29,12 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
   await page.getByLabel('I have saved the admin link and PIN.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
 
-  await page.getByRole('tab', { name: 'Projects' }).click();
-  await expect(page.getByText('1 files')).toHaveCount(2);
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('link', { name: /^Projects/ }).click();
+  /** Files column of a project's row in the projects table. */
+  const files = (title: string) => page.getByRole('row').filter({ hasText: title }).getByRole('cell').nth(3);
+  await expect(files('annamaria')).toHaveText('1');
+  await expect(files('nilssamuel')).toHaveText('1');
 
   // Moodle: folder ZIP, one option per subfolder, added to the existing survey.
   const moodle = zipSync({
@@ -43,8 +47,8 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
   await page.getByLabel('Choose file').setInputFiles({ name: 'moodle.zip', mimeType: 'application/zip', buffer: Buffer.from(moodle) });
   await expect(page.getByText('Folder structure detected')).toBeVisible();
   await page.getByRole('button', { name: 'Apply 2 projects' }).click();
-  await expect(page.getByText('Topic D', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 files')).toHaveCount(1);
-  await expect(page.getByText('1 files')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Topic D', exact: true })).toBeVisible();
+  await expect(files('Topic D')).toHaveText('2');
+  await expect(files('Topic C')).toHaveText('1');
   expect(errors).toEqual([]);
 });

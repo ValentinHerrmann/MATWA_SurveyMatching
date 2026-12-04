@@ -80,6 +80,7 @@
   async function apply() {
     const items = rows.filter((r) => r.status === 'ok' || r.status === 'warn').map((r) => ({ name: r.name, ranking: r.ranking, comment: r.comment }));
     if (!items.length) return;
+    const skippedHere = counts.skip; // read now: after the import, every name counts as existing
     const total: BulkSubmissionResultDto = { created: 0, updated: 0, skipped: [] };
     const ok = await act.run(async () => {
       try {
@@ -97,7 +98,7 @@
       }
     });
     if (ok) {
-      const msg = t('aimport.done', { created: total.created, updated: total.updated, skipped: total.skipped.length + counts.skip });
+      const msg = t('aimport.done', { created: total.created, updated: total.updated, skipped: total.skipped.length + skippedHere });
       text = '';
       await tick(); // let the input reset run first, it clears `done`
       done = msg;
