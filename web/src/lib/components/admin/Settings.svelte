@@ -15,6 +15,8 @@
 
   // Local editable copy of the loaded survey; re-initialised after saving or resetting.
   let f = $state(untrack(() => surveyFormFrom(survey)));
+  // Images still uploading into the description: saving now would store their placeholders.
+  let uploading = $state(false);
   let saved = $state(false);
   let rotated = $state<{ adminToken: string; pin: string } | null>(null);
   let rekeyed = $state(false);
@@ -25,6 +27,7 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (uploading) return;
     saved = false;
     let payload: ReturnType<typeof surveyPayload>;
     try {
@@ -75,13 +78,13 @@
 <div class="space-y-6">
   <form class="space-y-6" onsubmit={save}>
     <div class="grid items-start gap-6 lg:grid-cols-2">
-      <SurveyFields bind:f mode="edit" upload={(file) => uploadImage(survey.slug, file)} />
+      <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={(file) => uploadImage(survey.slug, file)} />
     </div>
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
-      <button class="btn-primary" disabled={act.busy || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
+      <button class="btn-primary" disabled={act.busy || uploading || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
   </form>
 

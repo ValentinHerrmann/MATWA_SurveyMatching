@@ -21,6 +21,27 @@ export function filesFrom(dt: DataTransfer | null): File[] {
   return out;
 }
 
+/**
+ * Whether a paste carries real text. Office apps put the text *and* a picture of it on the clipboard;
+ * then the text is what the user means, so the default paste must win. "Copy image" in a browser adds
+ * HTML or just the image's URL as text, which does not count.
+ */
+export function hasText(dt: DataTransfer | null): boolean {
+  if (!dt || !Array.from(dt.types ?? []).includes('text/plain')) return false;
+  const text = dt.getData('text/plain').trim();
+  return text !== '' && !/^\S+:\/\/\S+$/.test(text);
+}
+
+/** The file uuid of an uploaded image link, if it is one. */
+export function uuidFromUrl(url: string): string | null {
+  return /^\/api\/files\/([0-9a-f-]{36})$/i.exec(url)?.[1] ?? null;
+}
+
+/** Upper bound of the Markdown an uploaded image adds (link, alt text, line breaks). */
+export function imageMarkdownLength(filename: string): number {
+  return imageMarkdown(filename, `/api/files/${'0'.repeat(36)}`).length + 2;
+}
+
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const pad = (n: number) => String(n).padStart(2, '0');
 

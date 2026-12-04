@@ -1,14 +1,27 @@
 <script lang="ts">
   import type { ApiError } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
-  import { filesFrom, imageFilename, imageMarkdown, insertAt, isSupportedImage, placeholder, replacePlaceholder } from '$lib/markdownImages';
+  import { compressImage, fileHash } from '$lib/imageCompress';
+  import {
+    filesFrom,
+    hasText,
+    imageFilename,
+    imageMarkdown,
+    imageMarkdownLength,
+    insertAt,
+    isSupportedImage,
+    placeholder,
+    replacePlaceholder,
+  } from '$lib/markdownImages';
 
   /**
-   * Markdown textarea. With `upload`, images can be pasted (Ctrl+V) or dropped in: each one is
-   * uploaded and inserted as `![name](url)` at the caret.
+   * Markdown textarea. With `upload`, images can be pasted (Ctrl+V) or dropped in: each one is shrunk,
+   * uploaded and inserted as `![name](url)` at the caret. `busy` is true while uploads run; callers
+   * must not save meanwhile, or the placeholder would be stored.
    */
   let {
     value = $bindable(''),
+    busy = $bindable(),
     id,
     class: klass = '',
     rows,
@@ -18,6 +31,7 @@
     upload,
   }: {
     value: string;
+    busy?: boolean;
     id?: string;
     class?: string;
     rows?: number;
@@ -31,29 +45,46 @@
   let dragging = $state(false);
   let pending = $state(0);
   let error = $state<string | null>(null);
+  // Same bytes pasted again reuse the earlier upload (as long as its link is still in the text).
+  const byHash = new Map<string, string>();
+
+  $effect(() => {
+    busy = pending > 0;
+  });
 
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
-  async function handle(files: File[]) {
+  async function process(file: File, name: string): Promise<string> {
+    const small = await compressImage(name === file.name ? file : new File([file], name, { type: file.type }));
+    const hash = await fileHash(small).catch(() => null);
+    const known = hash ? byHash.get(hash) : undefined;
+    if (known && value.includes(`(${known})`)) return imageMarkdown(name, known);
+    const url = await upload!(small);
+    if (hash) byHash.set(hash, url);
+    return imageMarkdown(name, url);
+  }
+
+  function handle(files: File[]) {
     if (!upload || !files.length) return;
     error = null;
     const images = files.filter(isSupportedImage);
     if (images.length < files.length) error = t('markdown.imageOnly');
+    // Read the selection once: the DOM lags behind `value` until Svelte flushes, so advance our own caret.
+    let start = el?.selectionStart ?? value.length;
+    let end = el?.selectionEnd ?? value.length;
     for (const file of images) {
       const name = imageFilename(file);
-      const named = name === file.name ? file : new File([file], name, { type: file.type });
+      if (value.length - (end - start) + imageMarkdownLength(name) > maxlength) {
+        error = t('markdown.tooLong');
+        break;
+      }
       const token = placeholder(t('markdown.uploading'));
-      const start = el?.selectionStart ?? value.length;
-      const end = el?.selectionEnd ?? value.length;
       const r = insertAt(value, start, end, token);
       value = r.value;
-      if (el) {
-        const caret = r.caret;
-        queueMicrotask(() => el?.setSelectionRange(caret, caret));
-      }
+      start = end = r.caret;
       pending += 1;
-      upload(named)
-        .then((url) => (value = replacePlaceholder(value, token, imageMarkdown(name, url))))
+      process(file, name)
+        .then((md) => (value = replacePlaceholder(value, token, md)))
         .catch((e: unknown) => {
           value = replacePlaceholder(value, token, '');
           const code = (e as ApiError).code;
@@ -61,14 +92,16 @@
         })
         .finally(() => (pending -= 1));
     }
+    const caret = start;
+    queueMicrotask(() => el?.setSelectionRange(caret, caret));
   }
 
   function onpaste(e: ClipboardEvent) {
-    if (!upload) return;
+    if (!upload || hasText(e.clipboardData)) return; // text (also from Office, which adds a picture) pastes as usual
     const files = filesFrom(e.clipboardData);
-    if (!files.length) return; // plain text paste stays untouched
+    if (!files.length) return;
     e.preventDefault();
-    void handle(files);
+    handle(files);
   }
 
   function ondragover(e: DragEvent) {
@@ -83,7 +116,7 @@
     if (!upload || !hasFiles(e)) return;
     e.preventDefault();
     el?.focus();
-    void handle(filesFrom(e.dataTransfer));
+    handle(filesFrom(e.dataTransfer));
   }
 </script>
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import type { AdminSurveyDto, CreatedSurveyDto, PublicConfigDto } from '@matwa/shared';
   import { api, ApiError, uploadImage } from '$lib/api';
@@ -12,6 +12,7 @@
   import SurveyFields from '$components/SurveyFields.svelte';
   import MarkdownTextarea from '$components/MarkdownTextarea.svelte';
   import { blobUrls, replaceUrls } from '$lib/markdownImages';
+  import { fileHash } from '$lib/imageCompress';
 
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
@@ -116,24 +117,38 @@
     }
   }
 
-  /** Uploads the held images that are still referenced and points the descriptions at the uploaded files. */
+  /**
+   * Uploads the held images that are still referenced and points the descriptions at the uploaded files.
+   * Identical images (same bytes) are uploaded once; an image used by a single project only follows that
+   * project's visibility.
+   */
   async function uploadHeldImages(c: { slug: string }, submitted: Row[]) {
     imagesFailed = [];
-    const used = new Set([f.descriptionMd, ...submitted.map((p) => p.descriptionMd)].flatMap(blobUrls));
-    const urls = [...heldImages.keys()].filter((u) => used.has(u));
+    const surveyUrls = new Set(blobUrls(f.descriptionMd));
+    const projectUrls = submitted.map((p) => new Set(blobUrls(p.descriptionMd)));
+    const urls = [...heldImages.keys()].filter((u) => surveyUrls.has(u) || projectUrls.some((x) => x.has(u)));
     if (!urls.length) return;
     const map = new Map<string, string>();
-    for (const url of urls) {
-      const file = heldImages.get(url)!;
-      try {
-        map.set(url, await uploadImage(c.slug, file));
-      } catch (err) {
-        imagesFailed.push({ name: file.name, code: (err as ApiError).code ?? 'INTERNAL' });
-      }
-    }
-    if (!map.size) return;
     try {
       const s = await api.get<AdminSurveyDto>(`/api/admin/${c.slug}`);
+      const byHash = new Map<string, string>();
+      for (const [n, url] of urls.entries()) {
+        uploadStatus = t('markdown.uploadingHeld', { done: n, total: urls.length });
+        const file = heldImages.get(url)!;
+        const users = projectUrls.flatMap((x, i) => (x.has(url) ? [i] : []));
+        const projectId = !surveyUrls.has(url) && users.length === 1 ? (s.projects[users[0]!]?.id ?? null) : null;
+        const hash = `${projectId}:${(await fileHash(file).catch(() => null)) ?? url}`;
+        try {
+          const known = byHash.get(hash);
+          const uploaded = known ?? (await uploadImage(c.slug, file, projectId));
+          byHash.set(hash, uploaded);
+          map.set(url, uploaded);
+        } catch (err) {
+          imagesFailed.push({ name: file.name, code: (err as ApiError).code ?? 'INTERNAL' });
+        }
+      }
+      uploadStatus = null;
+      if (!map.size) return;
       const survey = replaceUrls(f.descriptionMd, map);
       if (survey !== f.descriptionMd) await api.patch(`/api/admin/${c.slug}`, { rev: s.rev, descriptionMd: survey });
       for (const [i, p] of submitted.entries()) {
@@ -142,12 +157,35 @@
         if (md !== p.descriptionMd && id !== undefined) await api.patch(`/api/admin/${c.slug}/projects/${id}`, { descriptionMd: md });
       }
     } catch (err) {
+      uploadStatus = null;
       imagesFailed.push({ name: '—', code: (err as ApiError).code ?? 'INTERNAL' });
+    } finally {
+      releaseHeldImages();
     }
   }
 
+  function releaseHeldImages() {
+    for (const url of heldImages.keys()) URL.revokeObjectURL(url);
+    heldImages.clear();
+  }
+  onDestroy(releaseHeldImages);
+
+  // Leaving while the images and attachments are still uploading would lose them.
+  const finishing = $derived(created !== null && busy);
+  $effect(() => {
+    if (!finishing) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  });
+
+  // Images still being shrunk into the descriptions; creating now would miss them.
+  let imageBusy = $state<Record<string, boolean>>({});
+  const imagesBusy = $derived(Object.values(imageBusy).some(Boolean));
+
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (imagesBusy) return;
     error = null;
     fieldErrors = [];
     let payload: ReturnType<typeof surveyPayload>;
@@ -253,7 +291,7 @@
       <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
       {t('create.confirmSaved')}
     </label>
-    <button class="btn-primary px-6 py-2.5" disabled={!saved} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
+    <button class="btn-primary px-6 py-2.5" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
   </div>
 {:else}
   <form class="space-y-6" onsubmit={submit} novalidate>
@@ -263,7 +301,7 @@
     </div>
 
     <div class="grid items-start gap-6 lg:grid-cols-2">
-    <SurveyFields bind:f mode="create" {projectCount} invalid={has} upload={holdImage}>
+    <SurveyFields bind:f mode="create" {projectCount} invalid={has} upload={holdImage} bind:busy={imageBusy.survey}>
       {#snippet afterBasics()}
       <div class="card space-y-4">
         <div class="flex items-center justify-between">
@@ -292,6 +330,7 @@
               ariaLabel={t('field.projectDescription')}
               bind:value={p.descriptionMd}
               upload={holdImage}
+              bind:busy={imageBusy[`p${i}`]}
             />
           </div>
         {/each}
@@ -311,7 +350,7 @@
       {/if}
       {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
       {#if error}<p class="alert-error" role="alert">{error}{#if fieldErrors.length} ({fieldErrors.join(', ')}){/if}</p>{/if}
-      <button class="btn-primary px-6 py-2.5" disabled={busy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
+      <button class="btn-primary px-6 py-2.5" disabled={busy || imagesBusy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
       <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>

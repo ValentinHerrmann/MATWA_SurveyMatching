@@ -76,8 +76,11 @@ export function uploadFile(
   });
 }
 
-/** Uploads an image for embedding in Markdown (visible wherever the description is) and returns its URL. */
-export async function uploadImage(slug: string, file: File): Promise<string> {
-  const dto = (await uploadFile(slug, file, { visibility: 'both', projectId: null }, () => {})) as { uuid: string };
+/**
+ * Uploads an image for embedding in Markdown and returns its URL. With `projectId` it follows that project's
+ * visibility (hidden in draft and once withdrawn), like the description it belongs to.
+ */
+export async function uploadImage(slug: string, file: File, projectId: number | null = null): Promise<string> {
+  const dto = (await uploadFile(slug, file, { visibility: 'both', projectId }, () => {})) as { uuid: string };
   return `/api/files/${dto.uuid}`;
 }

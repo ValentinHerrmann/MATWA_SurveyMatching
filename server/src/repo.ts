@@ -129,6 +129,8 @@ export interface OpenFile {
   key: Buffer;
   filename: string;
   mime: string;
+  /** True when `mime` was proven from the file's bytes at upload (only then are images served inline). */
+  sniffed: boolean;
 }
 
 export function listFileRows(db: DB, surveyId: number): FileRow[] {
@@ -144,15 +146,15 @@ export function fileKey(row: FileRow, access: FileAccess): Buffer | null {
   return row.key_results ? open(access.kr, row.key_results, 'file-key') : null;
 }
 
-export function sealFileMeta(fk: Buffer, filename: string, mime: string): string {
-  return sealJson(fk, { v: 1, filename, mime }, 'file-meta');
+export function sealFileMeta(fk: Buffer, filename: string, mime: string, sniffed = false): string {
+  return sealJson(fk, sniffed ? { v: 1, filename, mime, sniffed } : { v: 1, filename, mime }, 'file-meta');
 }
 
 export function openFileRow(row: FileRow, access: FileAccess): OpenFile | null {
   const key = fileKey(row, access);
   if (!key) return null;
-  const meta = openJson<{ filename: string; mime: string }>(key, row.meta_enc, 'file-meta');
-  return { row, key, filename: meta.filename, mime: meta.mime };
+  const meta = openJson<{ filename: string; mime: string; sniffed?: boolean }>(key, row.meta_enc, 'file-meta');
+  return { row, key, filename: meta.filename, mime: meta.mime, sniffed: meta.sniffed === true };
 }
 
 /** Ready files of a survey that this requester can read, decrypted metadata included. */

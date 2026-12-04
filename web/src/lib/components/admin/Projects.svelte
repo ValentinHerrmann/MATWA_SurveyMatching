@@ -2,6 +2,7 @@
   import { MAX_CAPACITY, type AdminSurveyDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api, uploadImage } from '$lib/api';
+  import { uuidFromUrl } from '$lib/markdownImages';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
@@ -20,13 +21,52 @@
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
+  let uploading = $state(false);
+  // Images uploaded while the editor is open; those the saved text does not use are deleted on close.
+  let sessionUploads: Promise<string | null>[] = [];
+  let savedMd: string | null = null;
+  let originalMd = '';
+
+  function editorUpload(file: File): Promise<string> {
+    const p = uploadImage(survey.slug, file, editing.id);
+    sessionUploads.push(p.catch(() => null));
+    return p;
+  }
+
+  /** Removes images of a cancelled edit (or ones deleted from the text again), so they do not use up the file quota. */
+  async function dropUnusedUploads() {
+    const list = sessionUploads;
+    const keep = (savedMd ?? '') + '\n' + originalMd;
+    sessionUploads = [];
+    savedMd = null;
+    const urls = await Promise.all(list);
+    let removed = false;
+    for (const url of urls) {
+      const uuid = url ? uuidFromUrl(url) : null;
+      if (!uuid || keep.includes(url!)) continue;
+      await api.del(`/api/admin/${survey.slug}/files/${uuid}`).catch(() => {});
+      removed = true;
+    }
+    if (removed) await reload();
+  }
+
+  let wasOpen = false;
+  $effect(() => {
+    if (editOpen) wasOpen = true;
+    else if (wasOpen) {
+      wasOpen = false;
+      void dropUnusedUploads();
+    }
+  });
 
   function openNew() {
+    originalMd = '';
     editing = { id: null, title: '', descriptionMd: '', capacity: 1 };
     preview = false;
     editOpen = true;
   }
   function openEdit(p: ProjectDto) {
+    originalMd = p.descriptionMd;
     editing = { id: p.id, title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity };
     preview = false;
     editOpen = true;
@@ -36,11 +76,15 @@
   const run = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await reload(); });
 
   async function save() {
+    if (uploading) return;
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
     const ok = await run(() =>
       editing.id === null ? api.post(`/api/admin/${survey.slug}/projects`, body) : api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body),
     );
-    if (ok) editOpen = false;
+    if (ok) {
+      savedMd = body.descriptionMd;
+      editOpen = false;
+    }
   }
 
   function move(idx: number, delta: number) {
@@ -186,18 +230,18 @@
         <label class="label" for="pd">{t('field.projectDescription')}</label>
         <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
       </div>
-      {#if preview}
-        <Markdown source={editing.descriptionMd || '—'} />
-      {:else}
-        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} upload={(file) => uploadImage(survey.slug, file)} />
+      {#if preview}<Markdown source={editing.descriptionMd || '—'} />{/if}
+      <!-- Stays mounted during preview so running uploads still land in the text. -->
+      <div class:hidden={preview}>
+        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} bind:busy={uploading} upload={editorUpload} />
         <p class="hint">{t('field.markdownHint')} {t('field.markdownImageHint')} {t('projects.filesHint')}</p>
-      {/if}
+      </div>
     </div>
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
+    <button class="btn-primary" disabled={act.busy || uploading || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Modal>
 

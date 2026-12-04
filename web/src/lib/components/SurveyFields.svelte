@@ -14,6 +14,7 @@
     invalid = () => false,
     afterBasics,
     upload,
+    busy = $bindable(),
   }: {
     f: SurveyForm;
     mode: 'create' | 'edit';
@@ -22,6 +23,8 @@
     afterBasics?: Snippet;
     /** Uploads a pasted/dropped image and returns its URL; enables images in the description. */
     upload?: (file: File) => Promise<string>;
+    /** True while images are uploading; the caller must not save meanwhile. */
+    busy?: boolean;
   } = $props();
 
   let preview = $state(false);
@@ -39,12 +42,12 @@
       <label class="label" for="sf-desc">{t('field.description')}</label>
       <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
     </div>
-    {#if preview}
-      <Markdown source={f.descriptionMd || '—'} />
-    {:else}
-      <MarkdownTextarea id="sf-desc" class="input min-h-32 font-mono" bind:value={f.descriptionMd} {upload} />
+    {#if preview}<Markdown source={f.descriptionMd || '—'} />{/if}
+    <!-- Stays mounted during preview so running uploads still land in the text. -->
+    <div class:hidden={preview}>
+      <MarkdownTextarea id="sf-desc" class="input min-h-32 font-mono" bind:value={f.descriptionMd} bind:busy {upload} />
       <p class="hint">{t('field.markdownHint')}{#if upload}{' '}{t('field.markdownImageHint')}{/if}</p>
-    {/if}
+    </div>
   </div>
 </section>
 
