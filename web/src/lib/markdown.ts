@@ -1,0 +1,26 @@
+import DOMPurify from 'dompurify';
+import { marked } from 'marked';
+
+let hooked = false;
+
+/**
+ * The ONLY way to turn user-provided Markdown into HTML in this app. Output is sanitised with DOMPurify;
+ * links open in a new tab without referrer. Use via <Markdown source=... />, never {@html} directly.
+ */
+export function renderMarkdown(source: string): string {
+  if (!hooked) {
+    DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+      if (node.tagName === 'A') {
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer nofollow');
+      }
+    });
+    hooked = true;
+  }
+  const html = marked.parse(source ?? '', { async: false, gfm: true, breaks: true }) as string;
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['style', 'iframe', 'form', 'input', 'button', 'textarea', 'select'],
+    FORBID_ATTR: ['style'],
+  });
+}

@@ -1,0 +1,200 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { page } from '$app/state';
+  import type { StudentSurveyDto, StudentSurveyInfoDto, SubmissionReceiptDto } from '@matwa/shared';
+  import { api, ApiError } from '$lib/api';
+  import { formatDate, localTz } from '$lib/format';
+  import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import CodeForm from '$components/CodeForm.svelte';
+  import FileList from '$components/FileList.svelte';
+  import Markdown from '$components/Markdown.svelte';
+  import Modal from '$components/Modal.svelte';
+  import RankingEditor from '$components/RankingEditor.svelte';
+  import StateBadge from '$components/StateBadge.svelte';
+
+  const slug = $derived(page.params.slug ?? '');
+  let info = $state<(StudentSurveyInfoDto & { unlocked: boolean }) | null>(null);
+  let survey = $state<StudentSurveyDto | null>(null);
+  let notFound = $state(false);
+  let busy = $state(false);
+  let name = $state('');
+  let ranking = $state<number[]>([]);
+  let comment = $state('');
+  let confirmOpen = $state(false);
+  let submitError = $state<string | null>(null);
+  let receipt = $state<SubmissionReceiptDto | null>(null);
+
+  const draftKey = $derived(`draft:${slug}`);
+
+  async function load() {
+    try {
+      const i = await api.get<StudentSurveyInfoDto & { unlocked: boolean }>(`/api/s/${slug}`);
+      info = i;
+      if (i.unlocked) await loadSurvey();
+    } catch (e) {
+      if ((e as ApiError).status === 404) notFound = true;
+    }
+  }
+
+  async function loadSurvey() {
+    survey = await api.get(`/api/s/${slug}/survey`);
+    try {
+      const d = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as { name: string; ranking: number[]; comment: string } | null;
+      if (d) {
+        name = d.name ?? '';
+        ranking = (d.ranking ?? []).filter((id) => survey!.projects.some((p) => p.id === id));
+        comment = d.comment ?? '';
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  $effect(() => {
+    if (!survey || receipt) return;
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ name, ranking, comment }));
+    } catch {
+      /* ignore */
+    }
+  });
+
+  onMount(load);
+
+  const canSubmit = $derived(
+    !!survey && survey.effectiveState === 'open' && name.trim().length > 0 && ranking.length >= survey.minRank && ranking.length <= survey.maxRank,
+  );
+
+  async function submit() {
+    busy = true;
+    submitError = null;
+    try {
+      receipt = await api.post(`/api/s/${slug}/submissions`, { name, ranking, comment: survey?.commentEnabled ? comment : null });
+      confirmOpen = false;
+      localStorage.removeItem(draftKey);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      const ae = err as ApiError;
+      submitError = ae.code === 'NAME_TAKEN' ? t('student.nameTaken') : tError(ae.code);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const tz = localTz();
+  const titleOf = (id: number) => survey?.projects.find((p) => p.id === id)?.title ?? '';
+</script>
+
+<svelte:head><title>{info?.title ?? t('app.name')}</title></svelte:head>
+
+{#if notFound}
+  <div class="card mx-auto max-w-lg text-center">
+    <h1 class="text-lg font-semibold">{t('student.notFound')}</h1>
+    <p class="mt-2 text-sm text-slate-500">{t('student.notFoundHint')}</p>
+  </div>
+{:else if !info}
+  <p class="text-center text-slate-500">{t('common.loading')}</p>
+{:else if !survey}
+  <div class="card mx-auto max-w-md">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <h1 class="text-xl font-semibold">{info.title}</h1>
+      <StateBadge state={info.effectiveState} />
+    </div>
+    <CodeForm endpoint="/api/s/{slug}/unlock" label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={loadSurvey} />
+    {#if info.resultsAvailable}
+      <p class="mt-4 text-center text-sm"><a class="text-brand-600 underline" href="/r/{slug}">{t('student.toResults')}</a></p>
+    {/if}
+  </div>
+{:else if receipt}
+  <div class="mx-auto max-w-2xl space-y-4">
+    <div class="alert-success" role="status">
+      <h1 class="text-lg font-semibold">{t('student.thanks', { name: receipt.name })}</h1>
+      <p class="mt-1">{t('student.thanksText')}</p>
+    </div>
+    <div class="card">
+      <h2 class="font-semibold">{survey.title}</h2>
+      <p class="text-sm text-slate-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
+      <ol class="mt-3 space-y-1">
+        {#each receipt.ranking as r, i (r.id)}
+          <li class="flex gap-3 text-sm"><span class="w-6 font-bold text-brand-600">{i + 1}.</span>{r.title}</li>
+        {/each}
+      </ol>
+      {#if receipt.comment}<p class="mt-3 text-sm text-slate-600 italic">„{receipt.comment}“</p>{/if}
+      <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>🖨 {t('student.print')}</button>
+    </div>
+  </div>
+{:else}
+  <div class="space-y-6">
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{survey.title}</h1>
+        <StateBadge state={survey.effectiveState} />
+      </div>
+      {#if survey.closesAt}
+        <p class="text-sm text-slate-600 dark:text-slate-400">
+          {t('student.deadline')}: <strong>{formatDate(survey.closesAt, i18n.locale)}</strong>
+          {#if tz !== survey.timezone}<span class="text-slate-500"> ({formatDate(survey.closesAt, i18n.locale, survey.timezone)} {survey.timezone})</span>{/if}
+        </p>
+      {/if}
+    </header>
+
+    {#if survey.descriptionMd || survey.files.length}
+      <section class="card space-y-4">
+        {#if survey.descriptionMd}<Markdown source={survey.descriptionMd} />{/if}
+        <FileList files={survey.files} />
+      </section>
+    {/if}
+
+    {#if survey.effectiveState !== 'open'}
+      <div class="alert-info">
+        {#if survey.effectiveState === 'draft'}{t('student.notOpenYet')}{:else if survey.effectiveState === 'published'}
+          {t('student.published')} <a class="underline" href="/r/{slug}">{t('student.toResults')}</a>
+        {:else}{t('student.closed')}{/if}
+      </div>
+    {:else}
+      <section class="card space-y-5">
+        <div>
+          <h2 class="text-lg font-semibold">1. {t('student.step1')}</h2>
+          <label class="label mt-3" for="name">{t('student.name')}</label>
+          <input id="name" class="input max-w-md" bind:value={name} maxlength="100" autocomplete="name" required />
+          <p class="hint">{t('student.nameHint')}</p>
+        </div>
+        <div>
+          <h2 class="text-lg font-semibold">2. {t('student.step2')}</h2>
+          <p class="mb-4 text-sm text-slate-600 dark:text-slate-400">
+            {survey.minRank === survey.maxRank
+              ? t('student.rankExact', { n: survey.minRank })
+              : t('student.rankRange', { min: survey.minRank, max: survey.maxRank })}
+            {t('student.rankHow')}
+          </p>
+          <RankingEditor projects={survey.projects} bind:ranking min={survey.minRank} max={survey.maxRank} />
+        </div>
+        {#if survey.commentEnabled}
+          <div>
+            <label class="label" for="comment">{t('student.comment')}</label>
+            <textarea id="comment" class="input" rows="3" maxlength="2000" bind:value={comment}></textarea>
+          </div>
+        {/if}
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <p class="text-xs text-slate-500">{t('student.draftSaved')}</p>
+          <button class="btn-primary px-6 py-3" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
+        </div>
+      </section>
+    {/if}
+  </div>
+
+  <Modal bind:open={confirmOpen} title={t('student.confirmTitle')}>
+    <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
+    <ol class="mt-3 space-y-1">
+      {#each ranking as id, i (id)}
+        <li class="flex gap-3 text-sm"><span class="w-6 font-bold text-brand-600">{i + 1}.</span>{titleOf(id)}</li>
+      {/each}
+    </ol>
+    <p class="alert-warn mt-4">{t('student.confirmFinal')}</p>
+    {#if submitError}<p class="alert-error mt-3" role="alert">{submitError}</p>{/if}
+    {#snippet footer()}
+      <button class="btn-secondary" onclick={() => (confirmOpen = false)}>{t('common.back')}</button>
+      <button class="btn-primary" disabled={busy} onclick={submit}>{busy ? t('common.saving') : t('student.submit')}</button>
+    {/snippet}
+  </Modal>
+{/if}

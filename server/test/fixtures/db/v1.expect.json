@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "now": 1780567200000,
+  "credentials": [
+    {
+      "slug": "2gq9a8qp6v",
+      "adminToken": "mtorJ6Lmd5AKgdticv4P1z6cQxz4X6AnfzyfW2zRcU4",
+      "pin": "031522",
+      "accessCode": "STUDENT1",
+      "resultsCode": null
+    },
+    {
+      "slug": "kiz8yh6pbk",
+      "adminToken": "Ha1lV-Lp5tIg9axdROIriFncn8OnsSiFDkOjeBr43L0",
+      "pin": "956657",
+      "accessCode": "STUDENT1",
+      "resultsCode": "RESULTS1"
+    },
+    {
+      "slug": "tc7bzi96sz",
+      "adminToken": "wwB64hCcbaDHabJwIY1Zp3n7LmJasOJtljkz52106X0",
+      "pin": "818406",
+      "accessCode": "STUDENT1",
+      "resultsCode": null
+    },
+    {
+      "slug": "pv99u7cmx8",
+      "adminToken": "fR-yBzjbLCvRwzaABzvz75QFbyEkvuhN46PxrhEtm_U",
+      "pin": "956681",
+      "accessCode": "STUDENT1",
+      "resultsCode": "RESULTS1"
+    },
+    {
+      "slug": "b4fwfdvwsw",
+      "adminToken": "qthy6RwVMsMVk7hw3Z-W5wk3Hwsyt7eX4Vn_NIceLmU",
+      "pin": "064715",
+      "accessCode": "STUDENT1",
+      "resultsCode": "RESULTS1",
+      "expired": true
+    }
+  ],
+  "projection": {
+    "2gq9a8qp6v": {
+      "title": "ÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜ 🎓 Seminar xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "descriptionMd": "## Beschreibung 🎉\n\n- Punkt *eins*\n- `code`\n\nLorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. Lorem ipsum. ",
+      "status": "draft",
+      "effectiveState": "draft",
+      "minRank": 2,
+      "maxRank": 3,
+      "commentEnabled": false,
+      "closesAt": null,
+      "expiresAt": 1788084000000,
+      "timezone": "Europe/Berlin",
+      "resultsMode": "private",
+      "publishedStale": false,
+      "projects": [],
+      "files": [],
+      "submissions": [],
+      "allocations": [],
+      "results": null,
+      "studentView": {
+        "projects": [],
+        "files": []
+      }
+    },
+    "kiz8yh6pbk": {
+      "title": "Offene Umfrage",
+      "descriptionMd": "# Hallo\nBitte wählen.",
+      "status": "open",
+      "effectiveState": "open",
+      "minRank": 1,
+      "maxRank": 4,
+      "commentEnabled": true,
+      "closesAt": 1780912800000,
+      "expiresAt": 1788084000000,
+      "timezone": "Europe/Berlin",
+      "resultsMode": "code",
+      "publishedStale": false,
+      "projects": [
+        {
+          "title": "Alpha",
+          "capacity": 2,
+          "withdrawn": false,
+          "referenced": true
+        },
+        {
+          "title": "Beta",
+          "capacity": 1,
+          "withdrawn": true,
+          "referenced": true
+        },
+        {
+          "title": "Gamma",
+          "capacity": 1,
+          "withdrawn": false,
+          "referenced": true
+        },
+        {
+          "title": "Delta 🚀",
+          "capacity": 1000,
+          "withdrawn": false,
+          "referenced": true
+        }
+      ],
+      "files": [
+        {
+          "filename": "Anleitung.pdf",
+          "visibility": "survey_page",
+          "project": null,
+          "kind": "pdf",
+          "size": 15
+        },
+        {
+          "filename": "Projekt Delta.md",
+          "visibility": "both",
+          "project": "Delta 🚀",
+          "kind": "markdown",
+          "size": 15
+        },
+        {
+          "filename": "daten.xlsx",
+          "visibility": "results",
+          "project": null,
+          "kind": "other",
+          "size": 8
+        }
+      ],
+      "submissions": [
+        {
+          "name": "Zoë 🎉",
+          "ranking": [
+            "Alpha",
+            "Beta",
+            "Gamma",
+            "Delta 🚀"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Ömer Çelik",
+          "ranking": [
+            "Delta 🚀"
+          ],
+          "comment": "hi",
+          "locked": false,
+          "source": "student"
+        },
+        {
+          "name": "O'Brien; \"quoted\"",
+          "ranking": [
+            "Gamma",
+            "Alpha"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Max Mustermann",
+          "ranking": [
+            "Beta"
+          ],
+          "comment": "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Nachzügler (admin)",
+          "ranking": [
+            "Alpha",
+            "Gamma"
+          ],
+          "comment": null,
+          "locked": true,
+          "source": "admin"
+        }
+      ],
+      "allocations": [],
+      "results": null,
+      "studentView": {
+        "projects": [
+          "Alpha",
+          "Gamma",
+          "Delta 🚀"
+        ],
+        "files": [
+          "Anleitung.pdf"
+        ]
+      }
+    },
+    "tc7bzi96sz": {
+      "title": "Geschlossen",
+      "descriptionMd": "# Hallo\nBitte wählen.",
+      "status": "closed",
+      "effectiveState": "closed",
+      "minRank": 2,
+      "maxRank": 3,
+      "commentEnabled": true,
+      "closesAt": 1780912800000,
+      "expiresAt": 1788084000000,
+      "timezone": "Europe/Berlin",
+      "resultsMode": "public",
+      "publishedStale": false,
+      "projects": [
+        {
+          "title": "Alpha",
+          "capacity": 2,
+          "withdrawn": false,
+          "referenced": true
+        },
+        {
+          "title": "Beta",
+          "capacity": 1,
+          "withdrawn": false,
+          "referenced": true
+        },
+        {
+          "title": "Gamma",
+          "capacity": 1,
+          "withdrawn": false,
+          "referenced": true
+        }
+      ],
+      "files": [],
+      "submissions": [
+        {
+          "name": "Anna",
+          "ranking": [
+            "Alpha",
+            "Beta"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Ben",
+          "ranking": [
+            "Alpha",
+            "Gamma"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Cem",
+          "ranking": [
+            "Beta",
+            "Alpha",
+            "Gamma"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        }
+      ],
+      "allocations": [
+        {
+          "algorithm": "Greedy (1-sided preferences)",
+          "source": "matws",
+          "label": null,
+          "hasParent": false,
+          "stale": false,
+          "published": false,
+          "stats": {
+            "v": 1,
+            "profile": [
+              1,
+              0,
+              1
+            ],
+            "matched": 3,
+            "unmatched": 0,
+            "unranked": 1,
+            "averageRank": 2,
+            "matwa": {
+              "Size": "3",
+              "Profile (Student)": "(2, 1)"
+            }
+          },
+          "assignments": [
+            [
+              "Anna",
+              "Alpha"
+            ],
+            [
+              "Ben",
+              "Beta"
+            ],
+            [
+              "Cem",
+              "Gamma"
+            ]
+          ]
+        },
+        {
+          "algorithm": "Manual adjustment",
+          "source": "manual",
+          "label": "Tausch Anna/Ben",
+          "hasParent": true,
+          "stale": false,
+          "published": false,
+          "stats": {
+            "v": 1,
+            "profile": [
+              0,
+              0,
+              1
+            ],
+            "matched": 2,
+            "unmatched": 1,
+            "unranked": 1,
+            "averageRank": 3,
+            "matwa": {}
+          },
+          "assignments": [
+            [
+              "Anna",
+              null
+            ],
+            [
+              "Ben",
+              "Beta"
+            ],
+            [
+              "Cem",
+              "Gamma"
+            ]
+          ]
+        }
+      ],
+      "results": null,
+      "studentView": {
+        "projects": [
+          "Alpha",
+          "Beta",
+          "Gamma"
+        ],
+        "files": []
+      }
+    },
+    "pv99u7cmx8": {
+      "title": "Veröffentlicht",
+      "descriptionMd": "# Hallo\nBitte wählen.",
+      "status": "published",
+      "effectiveState": "published",
+      "minRank": 1,
+      "maxRank": 1,
+      "commentEnabled": true,
+      "closesAt": 1780912800000,
+      "expiresAt": 1788084000000,
+      "timezone": "Europe/Berlin",
+      "resultsMode": "code",
+      "publishedStale": false,
+      "projects": [
+        {
+          "title": "Nur eins (umbenannt)",
+          "capacity": 1,
+          "withdrawn": false,
+          "referenced": true
+        }
+      ],
+      "files": [
+        {
+          "filename": "ergebnis.md",
+          "visibility": "results",
+          "project": null,
+          "kind": "markdown",
+          "size": 15
+        }
+      ],
+      "submissions": [
+        {
+          "name": "Erster",
+          "ranking": [
+            "Nur eins (umbenannt)"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        },
+        {
+          "name": "Zweite",
+          "ranking": [
+            "Nur eins (umbenannt)"
+          ],
+          "comment": "hi",
+          "locked": true,
+          "source": "student"
+        }
+      ],
+      "allocations": [
+        {
+          "algorithm": "Stable (Student Optimal)",
+          "source": "paste",
+          "label": null,
+          "hasParent": false,
+          "stale": false,
+          "published": true,
+          "stats": {
+            "v": 1,
+            "profile": [
+              1
+            ],
+            "matched": 1,
+            "unmatched": 1,
+            "unranked": 0,
+            "averageRank": 1,
+            "matwa": {}
+          },
+          "assignments": [
+            [
+              "Erster",
+              "Nur eins (umbenannt)"
+            ],
+            [
+              "Zweite",
+              null
+            ]
+          ]
+        }
+      ],
+      "results": {
+        "title": "Veröffentlicht",
+        "projects": [
+          {
+            "title": "Nur eins",
+            "students": [
+              "Erster"
+            ],
+            "files": []
+          }
+        ],
+        "unmatched": [
+          "Zweite"
+        ],
+        "files": [
+          "ergebnis.md"
+        ]
+      },
+      "studentView": {
+        "projects": [
+          "Nur eins (umbenannt)"
+        ],
+        "files": []
+      }
+    }
+  }
+}

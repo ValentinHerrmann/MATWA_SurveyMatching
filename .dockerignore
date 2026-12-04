@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/dist
+web/build
+web/.svelte-kit
+data
+.env
+*.log
+e2e/screenshots
+e2e/test-results
+**/test-results
+**/playwright-report

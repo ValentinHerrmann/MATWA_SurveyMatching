@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.svelte-kit/
+/data/
+*.log
+.env
+coverage/
+test-results/
+playwright-report/
+e2e/screenshots/

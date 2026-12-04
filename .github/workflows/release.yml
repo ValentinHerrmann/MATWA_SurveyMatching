@@ -1,0 +1,129 @@
+name: Release
+
+# Publishing a GitHub release (tag vX.Y.Z) builds the image, pushes it to GHCR and deploys it to the
+# VPS over SSH. "Run workflow" redeploys an existing version (e.g. to roll back when no migration ran
+# in between; see docs/MIGRATIONS.md).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to (re)deploy, e.g. 1.2.0 (must already exist as a release tag v1.2.0)
+        required: true
+      rebuild:
+        description: Rebuild and push the image even if it exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Resolve version
+        id: meta
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          v="${TAG:-$INPUT}"; v="${v#v}"
+          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Release tag must look like v1.2.0 (got '${TAG:-$INPUT}')"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:$v" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Check for existing image
+        id: exists
+        if: github.event_name == 'workflow_dispatch' && !inputs.rebuild
+        run: |
+          if docker manifest inspect "${{ steps.meta.outputs.image }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Image exists; deploying it as is."
+          fi
+
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
+      - name: Checkout tag (SHA-256 repository)
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth 1 origin "+refs/tags/v${VERSION}:refs/tags/v${VERSION}"
+          git checkout -q --detach "refs/tags/v${VERSION}"
+          git log --oneline -1
+
+      - name: Build image
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          docker build \
+            --build-arg APP_VERSION="${{ steps.meta.outputs.version }}" \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.version="${{ steps.meta.outputs.version }}" \
+            --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+            -t "${{ steps.meta.outputs.image }}" .
+
+      - name: Smoke test
+        if: steps.exists.outputs.skip != 'true'
+        run: scripts/smoke-test-image.sh "${{ steps.meta.outputs.image }}" "${{ steps.meta.outputs.version }}"
+
+      - name: Push image
+        if: steps.exists.outputs.skip != 'true'
+        run: docker push "${{ steps.meta.outputs.image }}"
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Settings -> Environments -> production: holds the secrets below; optionally add required reviewers.
+    environment: production
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          for v in SSH_KEY KNOWN_HOSTS HOST USER; do
+            [[ -n "${!v}" ]] || { echo "::error::Secret DEPLOY_${v} is not set (see docs/DEPLOYMENT.md)"; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy ${{ needs.image.outputs.version }}
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            "${USER}@${HOST}" "deploy ${{ needs.image.outputs.version }}"
+
+      - name: Clean up key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

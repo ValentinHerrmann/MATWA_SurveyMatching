@@ -1,0 +1,32 @@
+# Production deployment: Cloudflare -> Caddy (on the host) -> this container on 127.0.0.1.
+# The image is built by GitHub Actions on each release and pulled from GHCR; the VPS never builds.
+# Deploys normally run through deploy/deploy.sh (see docs/DEPLOYMENT.md).
+# Local build instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  app:
+    # Always a pinned release version (set by deploy.sh in .env); never :latest.
+    image: ghcr.io/valentinherrmann/matwa_surveymatching:${APP_VERSION:?set APP_VERSION in .env}
+    init: true
+    restart: unless-stopped
+    # Graceful shutdown: finish requests, checkpoint the WAL, close the database.
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      PORT: "3000"
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

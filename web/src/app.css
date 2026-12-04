@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+}
+
+@layer base {
+  html {
+    @apply bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition select-none disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
+}
+
+@utility btn-secondary {
+  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+}
+
+@utility btn-danger {
+  @apply btn bg-rose-600 text-white hover:bg-rose-700;
+}
+
+@utility btn-ghost {
+  @apply btn text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
+}
+
+@utility btn-sm {
+  @apply px-2.5 py-1 text-xs;
+}
+
+@utility input {
+  @apply block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none dark:border-slate-700 dark:bg-slate-950;
+}
+
+@utility label {
+  @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300;
+}
+
+@utility hint {
+  @apply mt-1 text-xs text-slate-500 dark:text-slate-400;
+}
+
+@utility badge {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+
+@utility alert {
+  @apply rounded-xl border px-4 py-3 text-sm;
+}
+
+@utility alert-error {
+  @apply alert border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200;
+}
+
+@utility alert-warn {
+  @apply alert border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200;
+}
+
+@utility alert-info {
+  @apply alert border-brand-200 bg-brand-50 text-brand-900 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-100;
+}
+
+@utility alert-success {
+  @apply alert border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200;
+}
+
+@utility prose-md {
+  @apply text-sm leading-relaxed;
+}
+
+@layer components {
+  .prose-md h1 { @apply mt-4 mb-2 text-xl font-bold; }
+  .prose-md h2 { @apply mt-4 mb-2 text-lg font-bold; }
+  .prose-md h3 { @apply mt-3 mb-1 text-base font-semibold; }
+  .prose-md p { @apply my-2; }
+  .prose-md ul { @apply my-2 list-disc pl-6; }
+  .prose-md ol { @apply my-2 list-decimal pl-6; }
+  .prose-md a { @apply text-brand-600 underline dark:text-brand-400; }
+  .prose-md code { @apply rounded bg-slate-100 px-1 py-0.5 text-[0.85em] dark:bg-slate-800; }
+  .prose-md pre { @apply my-2 overflow-x-auto rounded-xl bg-slate-100 p-3 dark:bg-slate-800; }
+  .prose-md blockquote { @apply my-2 border-l-4 border-slate-300 pl-3 text-slate-600 dark:border-slate-700 dark:text-slate-400; }
+  .prose-md table { @apply my-2 w-full text-left text-sm; }
+  .prose-md th, .prose-md td { @apply border border-slate-200 px-2 py-1 dark:border-slate-700; }
+  .prose-md img { @apply max-w-full; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  html { background: white; }
+}
