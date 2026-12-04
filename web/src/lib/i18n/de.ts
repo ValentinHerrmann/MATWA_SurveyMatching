@@ -81,6 +81,8 @@ export const de = {
   'create.forYou': 'Nur für dich',
   'create.adminLink': 'Admin-Link',
   'create.adminLinkHint': 'Wer diesen Link und die PIN kennt, kann die Umfrage verwalten. Nicht weitergeben.',
+  'create.adminLinkWithPin': 'Admin-Link mit PIN',
+  'create.adminLinkWithPinHint': 'Meldet direkt an, ohne nach der PIN zu fragen. Praktisch als eigenes Lesezeichen, aber wer diesen einen Link hat, hat vollen Zugriff.',
   'create.pin': 'PIN',
   'create.saveWarning': 'Link und PIN werden nur jetzt angezeigt. Sie lassen sich nicht wiederherstellen, auch nicht durch den Server-Betreiber, denn sie sind der Schlüssel zu den verschlüsselten Daten Ihrer Umfrage. Bitte sicher aufbewahren!',
   'create.downloadTxt': 'Als Textdatei speichern',

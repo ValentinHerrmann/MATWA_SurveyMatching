@@ -6,6 +6,7 @@
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
   import { downloadText } from '$lib/format';
+  import { adminLink as buildAdminLink } from '$lib/links';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
   import CopyField from '$components/CopyField.svelte';
@@ -145,7 +146,8 @@
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const adminLink = $derived(created ? `${origin}/a/${created.slug}#t=${created.adminToken}` : '');
+  const adminLink = $derived(created ? buildAdminLink(origin, created.slug, created.adminToken) : '');
+  const adminLinkWithPin = $derived(created ? buildAdminLink(origin, created.slug, created.adminToken, created.pin) : '');
   const studentLink = $derived(created ? `${origin}/s/${created.slug}#k=${created.studentLinkKey}` : '');
   const resultsLink = $derived(created ? `${origin}/r/${created.slug}#k=${created.resultsLinkKey}` : '');
 
@@ -158,6 +160,7 @@
         '',
         `${t('create.adminLink')}: ${adminLink}`,
         `${t('create.pin')}: ${created.pin}`,
+        `${t('create.adminLinkWithPin')}: ${adminLinkWithPin}`,
         '',
         `${t('create.studentLink')}: ${studentLink}`,
         `${t('field.accessCode')}: ${f.accessCode}`,
@@ -191,6 +194,7 @@
       <h2 class="font-semibold">{t('create.forYou')}</h2>
       <CopyField label={t('create.adminLink')} value={adminLink} secret hint={t('create.adminLinkHint')} />
       <CopyField label={t('create.pin')} value={created.pin} secret />
+      <CopyField label={t('create.adminLinkWithPin')} value={adminLinkWithPin} secret hint={t('create.adminLinkWithPinHint')} />
       <p class="alert-warn">{t('create.saveWarning')}</p>
       <button class="btn-secondary" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
     </div>
