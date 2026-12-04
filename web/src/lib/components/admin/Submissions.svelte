@@ -57,6 +57,8 @@
     return filtered.slice().sort((a, b) => cmp[sortKey](a, b) * sortDir);
   });
   const shown = $derived(sorted.slice(0, limit));
+  /** Selected rows that pass the current search and filter: bulk actions never touch rows the teacher cannot see. */
+  const picked = $derived(filtered.filter((s) => selected.has(s.id)));
   const allShownSelected = $derived(shown.length > 0 && shown.every((s) => selected.has(s.id)));
 
   function sortBy(k: SortKey) {
@@ -83,7 +85,7 @@
   const nameTakenMsg = (e: unknown) => (e instanceof ApiError && e.code === 'NAME_TAKEN' ? t('student.nameTaken') : null);
 
   async function bulk(kind: 'lock' | 'unlock' | 'delete') {
-    const ids = subs.filter((s) => selected.has(s.id)).map((s) => s.id);
+    const ids = picked.map((s) => s.id);
     if (!ids.length) return;
     if (kind === 'delete' && !confirm(t('subs.confirmBulkDelete', { n: ids.length }))) return;
     await act.run(async () => {
@@ -96,7 +98,7 @@
               : api.patch(`/api/admin/${survey.slug}/submissions/${id}`, { locked: kind === 'lock' }),
           (done) => (progress = t('subs.bulkProgress', { done, total: ids.length })),
         );
-        if (kind === 'delete') selected = new Set();
+        if (kind === 'delete') selected = new Set([...selected].filter((id) => !ids.includes(id)));
       } finally {
         progress = null;
         await refresh();
@@ -131,7 +133,7 @@
   }
 
   function exportAs(format: TableFormat | 'txt', onlySelected: boolean) {
-    const list = onlySelected ? subs.filter((s) => selected.has(s.id)) : subs;
+    const list = onlySelected ? picked : subs;
     const stem = `${fileStem(survey.title)}-submissions`;
     if (format === 'txt') downloadText(`${stem}.txt`, answersText(survey.title, list, survey.projects, t), mimeOf('txt'));
     else
@@ -145,7 +147,7 @@
     { label: t('export.answersCsv'), onclick: () => exportAs('csv', false) },
     { label: t('export.answersTsv'), onclick: () => exportAs('tsv', false) },
     { label: t('export.answersTxt'), onclick: () => exportAs('txt', false) },
-    ...(selected.size ? [{ label: t('export.selectedOnly', { n: selected.size }), onclick: () => exportAs('csv', true) }] : []),
+    ...(picked.length ? [{ label: t('export.selectedOnly', { n: picked.length }), onclick: () => exportAs('csv', true) }] : []),
   ]);
 
   const th = 'px-3 py-2.5 font-medium whitespace-nowrap';
@@ -168,9 +170,9 @@
     </div>
   </div>
 
-  {#if selected.size}
+  {#if picked.length}
     <div class="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md border border-brand-300 bg-brand-50 px-3 py-2 text-sm shadow-sm dark:border-brand-800 dark:bg-brand-950">
-      <span class="font-medium">{t('subs.selected', { n: selected.size })}</span>
+      <span class="font-medium">{t('subs.selected', { n: picked.length })}</span>
       <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('lock')}>{t('subs.lock')}</button>
       <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('unlock')}>{t('subs.unlock')}</button>
       <button class="btn-secondary btn-sm text-red-700 dark:text-red-400" disabled={act.busy} onclick={() => bulk('delete')}>{t('common.delete')}</button>
@@ -213,7 +215,7 @@
               {#if !s.locked}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
               {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
             </td>
-            <td class="px-3 py-1.5 whitespace-nowrap text-neutral-500">{formatDate(s.updatedAt, i18n.locale)}</td>
+            <td class="px-3 py-1.5 whitespace-nowrap text-neutral-500">{formatDate(s.updatedAt, i18n.locale, survey.timezone)}</td>
           </tr>
         {:else}
           <tr><td colspan={cols + 5} class="px-4 py-8 text-center text-neutral-500">{subs.length ? t('subs.noMatch') : t('subs.empty')}</td></tr>

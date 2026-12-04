@@ -30,7 +30,7 @@
 </script>
 
 <div class="space-y-6">
-  {#if expiresSoon}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale) })}</p>{/if}
+  {#if expiresSoon}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale, survey.timezone) })}</p>{/if}
   {#if survey.publishedStale}<p class="alert-warn">{t('overview.publishedStale')}</p>{/if}
   {#if n > capacity && capacity > 0}<p class="alert-warn">{t('overview.capacityWarning', { n: n - capacity })}</p>{/if}
   {#if unlocked}

@@ -499,7 +499,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
          VALUES (?, ?, ?, 1, 'admin', ?, ?)`,
       );
       for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, now, now);
-      const upd = db.prepare('UPDATE submissions SET data_enc = ?, updated_at = ? WHERE id = ? AND survey_id = ?');
+      // An imported answer replaces the old one completely: locked and marked as entered by the admin, as on create.
+      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = 1, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
       for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, now, id, survey.id);
       out.created = toInsert.length;
       out.updated = toUpdate.length;

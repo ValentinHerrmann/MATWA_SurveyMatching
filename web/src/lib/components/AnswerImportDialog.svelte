@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { normalizeName, type AdminSurveyDto, type BulkSubmissionResultDto, type SubmissionDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
@@ -31,11 +31,18 @@
   const width = $derived(table.reduce((m, r) => Math.max(m, r.length), 0));
   const existing = $derived(new Set(subs.map((s) => normalizeName(s.name))));
 
-  // New input: guess the columns again and forget earlier decisions.
+  // Different columns (header row or width changed): guess the mapping again and forget earlier decisions. Editing a
+  // cell in the pasted text keeps the column choices and the project mappings.
+  const shape = $derived(table.length ? `${width}\u0001${table[0]!.join('\u0001')}` : '');
   $effect(() => {
-    const rows = table;
+    void shape;
+    const rows = untrack(() => table);
     map = rows.length ? guessColumns(rows) : null;
     resolutions = {};
+  });
+  // Any new input hides the message of the previous import.
+  $effect(() => {
+    void text;
     done = null;
   });
 
@@ -81,18 +88,14 @@
     const items = rows.filter((r) => r.status === 'ok' || r.status === 'warn').map((r) => ({ name: r.name, ranking: r.ranking, comment: r.comment }));
     if (!items.length) return;
     const skippedHere = counts.skip; // read now: after the import, every name counts as existing
-    const total: BulkSubmissionResultDto = { created: 0, updated: 0, skipped: [] };
+    let total: BulkSubmissionResultDto = { created: 0, updated: 0, skipped: [] };
+    // One request, one transaction on the server: either every row is written or none is.
     const ok = await act.run(async () => {
       try {
-        for (let i = 0; i < items.length; i += 1000) {
-          const r = await api.post<BulkSubmissionResultDto>(`/api/admin/${survey.slug}/submissions/bulk`, {
-            items: items.slice(i, i + 1000),
-            onConflict: overwrite ? 'overwrite' : 'skip',
-          });
-          total.created += r.created;
-          total.updated += r.updated;
-          total.skipped.push(...r.skipped);
-        }
+        total = await api.post<BulkSubmissionResultDto>(`/api/admin/${survey.slug}/submissions/bulk`, {
+          items,
+          onConflict: overwrite ? 'overwrite' : 'skip',
+        });
       } finally {
         await onimported();
       }

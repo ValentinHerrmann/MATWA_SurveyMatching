@@ -38,7 +38,7 @@ describe('exporters', () => {
     const { rows } = parseTable(toDelimited(table, 'csv'));
     const back = buildRows(rows, guessColumns(rows), { projects, existing: new Set(), overwrite: false, minRank: 1, maxRank: 3 });
     expect(back.map((r) => [r.name, r.ranking, r.comment])).toEqual([
-      ['adam', [1], "'=cmd"],
+      ['adam', [1], '=cmd'], // the export's formula guard is removed again on import
       ['Ben', [1, 2, 3], null],
       ['Zoe', [2, 1], null],
     ]);

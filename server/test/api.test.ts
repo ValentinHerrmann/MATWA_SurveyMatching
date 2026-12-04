@@ -453,6 +453,18 @@ describe('bulk submission import', () => {
     expect((await adminState(admin, slug)).counts.submissions).toBe(3);
   });
 
+  it('locks and re-attributes a student answer it overwrites', async () => {
+    const { admin, slug, a, b, g } = await setup();
+    await openSurvey(admin, slug);
+    expect((await studentSubmit(ctx, slug, 'Dora D', [a, b])).status).toBe(201);
+    let dora = (await json(await admin.get(`/api/admin/${slug}/submissions`))).find((s: { name: string }) => s.name === 'Dora D');
+    expect((await admin.patch(`/api/admin/${slug}/submissions/${dora.id}`, { locked: false })).status).toBe(200);
+    const res = await json(await admin.post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'dora d', ranking: [g, b] }], onConflict: 'overwrite' }));
+    expect(res).toEqual({ created: 0, updated: 1, skipped: [] });
+    dora = (await json(await admin.get(`/api/admin/${slug}/submissions`))).find((s: { id: number }) => s.id === dora.id);
+    expect(dora).toMatchObject({ source: 'admin', locked: true, ranking: [g, b] });
+  });
+
   it('rejects unknown projects atomically and enforces the quota', async () => {
     const { admin, slug, a } = await setup({ MAX_SUBMISSIONS: '2' });
     const bad = await admin.post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'X', ranking: [a] }, { name: 'Y', ranking: [99999] }] });

@@ -144,6 +144,14 @@ export function parseCsvRows(text: string, sep: string): CsvRow[] {
   return rows.filter((r) => r.cells.some((c) => c.trim() !== ''));
 }
 
+/**
+ * Undoes the spreadsheet formula guard our CSV/TSV exports add: a cell that starts with `=`, `+`, `-` or `@` is written
+ * as `'…`. Removing it on import makes exports round-trip (e.g. a Markdown description starting with "- ").
+ */
+export function unguardCell(v: string): string {
+  return /^'[=+\-@]/.test(v) ? v.slice(1) : v;
+}
+
 /** Like `parseCsvRows`, without line numbers. */
 export function parseCsv(text: string, sep: string): string[][] {
   return parseCsvRows(text, sep).map((r) => r.cells);
@@ -177,10 +185,10 @@ export function parseOptionsCsv(input: string): ImportManifestOption[] {
   if (body.length > MAX_PROJECTS) throw new CsvImportError('TOO_MANY_ROWS');
   const out: ImportManifestOption[] = [];
   body.forEach(({ cells: r, line }) => {
-    const title = (r[ti] ?? '').trim().slice(0, MAX_TITLE);
+    const title = unguardCell((r[ti] ?? '').trim()).slice(0, MAX_TITLE);
     if (!title) return;
     const opt: ImportManifestOption = { title };
-    const desc = di >= 0 ? (r[di] ?? '').trim() : '';
+    const desc = di >= 0 ? unguardCell((r[di] ?? '').trim()) : '';
     if (desc) opt.descriptionMd = desc.slice(0, MAX_MARKDOWN);
     const capRaw = ci >= 0 ? (r[ci] ?? '').trim() : '';
     if (capRaw) {

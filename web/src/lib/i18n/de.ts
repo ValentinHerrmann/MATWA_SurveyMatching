@@ -514,6 +514,7 @@ export const de = {
   'aimport.lockedHint': 'Importierte Abgaben sind gesperrt und als „von dir“ markiert.',
   'aimport.issue.noName': 'Name fehlt',
   'aimport.issue.badName': 'Ungültiger Name',
+  'aimport.issue.commentTooLong': 'Kommentar länger als {max} Zeichen',
   'aimport.issue.noChoices': 'Keine Wünsche',
   'aimport.issue.unknownProject': 'Unbekannt: „{value}“',
   'aimport.issue.repeated': 'Doppelt gewählt: „{value}“',

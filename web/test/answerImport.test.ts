@@ -71,3 +71,23 @@ describe('answer import', () => {
     expect(out[0]).toMatchObject({ status: 'ok', ranking: [12] });
   });
 });
+
+describe('round trips and limits', () => {
+  it('undoes the formula guard of our exports', async () => {
+    const { toDelimited, optionsCsv } = await import('../src/lib/exporters');
+    const { parseOptionsCsv } = await import('@matwa/shared');
+    const csv = toDelimited([['Name', '1. Wahl'], ['-Dash', '+Plus']], 'csv');
+    expect(parseTable(csv).rows[1]).toEqual(['-Dash', '+Plus']);
+    const opts = parseOptionsCsv(
+      optionsCsv([{ id: 1, title: '+Plus', descriptionMd: '- bring a laptop\n- Python', capacity: 3, withdrawn: false, position: 1 } as never]),
+    );
+    expect(opts).toEqual([{ title: '+Plus', descriptionMd: '- bring a laptop\n- Python', capacity: 3 }]);
+  });
+
+  it('rejects comments longer than the server allows', () => {
+    const long = 'x'.repeat(2001);
+    const rows = buildRows([['Name', 'Kommentar', 'Wunsch 1'], ['Ada', long, 'Compilers']], guessColumns([['Name', 'Kommentar', 'Wunsch 1']]), opts());
+    expect(rows[0]!.status).toBe('error');
+    expect(rows[0]!.issues).toContainEqual({ code: 'commentTooLong', max: 2000 });
+  });
+});

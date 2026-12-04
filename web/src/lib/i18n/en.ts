@@ -516,6 +516,7 @@ export const en: Record<keyof typeof de, string> = {
   'aimport.lockedHint': 'Imported submissions are locked and marked “by you”.',
   'aimport.issue.noName': 'Name missing',
   'aimport.issue.badName': 'Invalid name',
+  'aimport.issue.commentTooLong': 'Comment longer than {max} characters',
   'aimport.issue.noChoices': 'No choices',
   'aimport.issue.unknownProject': 'Unknown: “{value}”',
   'aimport.issue.repeated': 'Chosen twice: “{value}”',

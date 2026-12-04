@@ -82,11 +82,17 @@
   let editAssign = $state<Record<number, number | null>>({});
   let editQuery = $state('');
   let editOnlyIssues = $state(false);
+  /** Rows matched by "only issues", fixed when the filter is switched on, so a row does not vanish while it is edited. */
+  let issueIds = $state<Set<number>>(new Set());
+  function setOnlyIssues(on: boolean) {
+    issueIds = on ? new Set(Object.keys(editAssign).map(Number).filter((sid) => rankOf(sid, editAssign[sid] ?? null) !== 1)) : new Set();
+    editOnlyIssues = on;
+  }
   async function openEdit(a: AllocationDto) {
     edit.error = null;
     editBase = a;
     editQuery = '';
-    editOnlyIssues = false;
+    setOnlyIssues(false);
     if (!(await main.run(async () => (editInst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, { seed: a.seed }))))) return;
     const included = new Set(Object.values(editInst!.studentMap));
     editAssign = Object.fromEntries(a.assignments.filter((x) => included.has(x.submissionId)).map((x) => [x.submissionId, x.projectId]));
@@ -109,7 +115,7 @@
     return Object.keys(editAssign)
       .map(Number)
       .filter((sid) => !q || (names.get(sid) ?? '').toLowerCase().includes(q))
-      .filter((sid) => !editOnlyIssues || rankOf(sid, editAssign[sid] ?? null) !== 1)
+      .filter((sid) => !editOnlyIssues || issueIds.has(sid))
       .sort((x, y) => collator.compare(names.get(x) ?? '', names.get(y) ?? ''));
   });
   async function saveEdit() {
@@ -140,7 +146,7 @@
 <div class="space-y-5">
   {#if survey.status === 'published'}
     <div class="alert-success flex flex-wrap items-center justify-between gap-2">
-      <span>{t('matching.isPublished', { date: formatDate(survey.publishedAt ?? 0, i18n.locale) })}</span>
+      <span>{t('matching.isPublished', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) })}</span>
       <span class="flex gap-2">
         <a class="btn-secondary btn-sm" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>
         <button class="btn-secondary btn-sm" disabled={main.busy} onclick={() => act(() => api.post(`/api/admin/${survey.slug}/unpublish`))}>{t('matching.unpublish')}</button>
@@ -180,7 +186,7 @@
               <tr class="border-b border-neutral-100 align-top last:border-0 dark:border-neutral-800 {a.published ? 'bg-brand-50/70 dark:bg-brand-950/30' : ''}">
                 <td class="px-3 py-3">
                   <p class="font-semibold break-words">{label(a)}</p>
-                  <p class="text-xs text-neutral-500">{t(`matching.source.${a.source}`)} · {formatDate(a.createdAt, i18n.locale)}{a.label ? ` · ${a.label}` : ''}</p>
+                  <p class="text-xs text-neutral-500">{t(`matching.source.${a.source}`)} · {formatDate(a.createdAt, i18n.locale, survey.timezone)}{a.label ? ` · ${a.label}` : ''}</p>
                   <p class="mt-1 flex gap-1">
                     {#if a.published}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950/40 dark:text-brand-300">{t('state.published')}</span>{/if}
                     {#if a.stale}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" title={t('matching.staleHint')}>{t('matching.stale')}</span>{/if}
@@ -256,7 +262,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-3">
       <input class="input max-w-xs py-1" type="search" bind:value={editQuery} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={editOnlyIssues} /> {t('matching.onlyIssues')}</label>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked={editOnlyIssues} onchange={(e) => setOnlyIssues((e.target as HTMLInputElement).checked)} /> {t('matching.onlyIssues')}</label>
     </div>
   </div>
   <table class="w-full text-left text-sm">

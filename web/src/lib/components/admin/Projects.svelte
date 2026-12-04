@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AdminSurveyDto, ProjectDto, PublicConfigDto } from '@matwa/shared';
+  import { MAX_CAPACITY, type AdminSurveyDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
@@ -74,9 +74,10 @@
 
   const fileCount = (id: number) => survey.files.filter((f) => f.projectId === id).length;
   const totalCapacity = $derived(survey.projects.filter((p) => !p.withdrawn).reduce((a, p) => a + p.capacity, 0));
-  function setCapacity(p: ProjectDto, value: string) {
-    const n = Number(value);
-    if (!Number.isInteger(n) || n < 1 || n === p.capacity) return;
+  function setCapacity(p: ProjectDto, input: HTMLInputElement) {
+    const n = Number(input.value);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_CAPACITY) input.value = String(p.capacity); // rejected: show the stored value again
+    if (!Number.isInteger(n) || n < 1 || n > MAX_CAPACITY || n === p.capacity) return;
     run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { capacity: n }));
   }
   const exportItems = $derived([
@@ -143,7 +144,7 @@
                   value={p.capacity}
                   disabled={act.busy}
                   aria-label={t('projects.capacityOf', { title: p.title })}
-                  onchange={(e) => setCapacity(p, (e.target as HTMLInputElement).value)}
+                  onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
               <td class="px-3 py-1.5 text-neutral-500 tabular-nums">{fileCount(p.id)}</td>

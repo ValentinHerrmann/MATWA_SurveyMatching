@@ -2,7 +2,7 @@
  * Reads student answers from CSV/TSV/text (a file or text pasted from a spreadsheet) and turns them into submissions.
  * Pure functions: the dialog shows the result as a preview, and only rows without errors are sent to the server.
  */
-import { cleanDisplayName, isValidName, normalizeName, parseCsv, type ProjectDto } from '@matwa/shared';
+import { cleanDisplayName, isValidName, MAX_COMMENT, normalizeName, parseCsv, unguardCell, type ProjectDto } from '@matwa/shared';
 
 export type Separator = '\t' | ';' | ',';
 
@@ -18,7 +18,7 @@ export function detectSeparator(text: string): Separator {
 export function parseTable(input: string): { rows: string[][]; sep: Separator } {
   const text = input.replace(/^﻿/, '');
   const sep = detectSeparator(text);
-  const rows = parseCsv(text, sep).map((r) => r.map((c) => c.trim()));
+  const rows = parseCsv(text, sep).map((r) => r.map((c) => unguardCell(c.trim())));
   return { rows, sep };
 }
 
@@ -82,6 +82,7 @@ export function guessColumns(rows: string[][]): ColumnMap {
 export type Issue =
   | { code: 'noName' }
   | { code: 'badName' }
+  | { code: 'commentTooLong'; max: number }
   | { code: 'noChoices' }
   | { code: 'unknownProject'; value: string }
   | { code: 'repeated'; value: string }
@@ -90,7 +91,7 @@ export type Issue =
   | { code: 'tooFew'; min: number }
   | { code: 'tooMany'; max: number };
 
-export const ERROR_ISSUES = new Set<Issue['code']>(['noName', 'badName', 'noChoices', 'unknownProject', 'duplicate']);
+export const ERROR_ISSUES = new Set<Issue['code']>(['noName', 'badName', 'commentTooLong', 'noChoices', 'unknownProject', 'duplicate']);
 
 export interface AnswerRow {
   /** 1-based row in the input (header included). */
@@ -147,6 +148,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     const comment = map.comment >= 0 ? (r[map.comment] ?? '').trim() || null : null;
     if (!name) issues.push({ code: 'noName' });
     else if (!isValidName(name)) issues.push({ code: 'badName' });
+    if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
     const ranking: number[] = [];
     for (const col of map.choices) {
       const cell = (r[col] ?? '').trim();
