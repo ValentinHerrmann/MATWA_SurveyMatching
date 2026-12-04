@@ -1,16 +1,15 @@
 <script lang="ts">
   import type { AdminSurveyDto, ProjectDto } from '@matwa/shared';
-  import { api, ApiError } from '$lib/api';
-  import { t, tError } from '$lib/i18n/index.svelte';
+  import { Action } from '$lib/action.svelte';
+  import { api } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
 
   let { survey, reload }: { survey: AdminSurveyDto; reload: () => Promise<void> } = $props();
-  let error = $state<string | null>(null);
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
-  let busy = $state(false);
 
   function openNew() {
     editing = { id: null, title: '', descriptionMd: '', capacity: 1 };
@@ -23,20 +22,8 @@
     editOpen = true;
   }
 
-  async function run(fn: () => Promise<unknown>) {
-    busy = true;
-    error = null;
-    try {
-      await fn();
-      await reload();
-      return true;
-    } catch (e) {
-      error = tError((e as ApiError).code);
-      return false;
-    } finally {
-      busy = false;
-    }
-  }
+  const act = new Action();
+  const run = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await reload(); });
 
   async function save() {
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
@@ -66,7 +53,7 @@
     <p class="text-sm text-slate-600 dark:text-slate-400">{t('projects.intro')}</p>
     <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
   </div>
-  {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+  {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   {#if survey.projects.length === 0}
     <div class="card text-center text-sm text-slate-500">{t('projects.empty')}</div>
   {/if}
@@ -74,8 +61,8 @@
     {#each survey.projects as p, idx (p.id)}
       <li class="card flex flex-wrap items-center gap-3 !p-4 {p.withdrawn ? 'opacity-60' : ''}">
         <div class="flex flex-col">
-          <button class="btn-ghost btn-sm" disabled={busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-          <button class="btn-ghost btn-sm" disabled={busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+          <button class="btn-ghost btn-sm" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+          <button class="btn-ghost btn-sm" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
         </div>
         <div class="min-w-0 flex-1">
           <p class="font-medium break-words">{p.title}
@@ -86,11 +73,11 @@
         <div class="flex flex-wrap gap-1">
           <button class="btn-secondary btn-sm" onclick={() => openEdit(p)}>{t('common.edit')}</button>
           {#if p.withdrawn}
-            <button class="btn-secondary btn-sm" disabled={busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
+            <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
           {:else}
-            <button class="btn-secondary btn-sm" disabled={busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
+            <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
           {/if}
-          <button class="btn-ghost btn-sm text-rose-600" disabled={busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
+          <button class="btn-ghost btn-sm text-rose-600" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
         </div>
       </li>
     {/each}
@@ -119,10 +106,10 @@
         <p class="hint">{t('field.markdownHint')} {t('projects.filesHint')}</p>
       {/if}
     </div>
-    {#if error}<p class="alert-error">{error}</p>{/if}
+    {#if act.error}<p class="alert-error">{act.error}</p>{/if}
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={busy || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
+    <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Modal>

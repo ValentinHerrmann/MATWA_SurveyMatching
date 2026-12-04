@@ -8,8 +8,8 @@ if ! git rev-parse --verify --quiet "$base" >/dev/null; then
   exit 0
 fi
 bad=0
-# Files that may legitimately change: the append-only registry, the lock (guarded by tests) and the snapshot.
-allowed='^server/src/migrations/(index\.ts|migrations\.lock\.json|schema\.snapshot\.json)$'
+# Files that may legitimately change: the append-only registry and the lock (guarded by tests).
+allowed='^server/src/migrations/(index\.ts|migrations\.lock\.json)$'
 while IFS=$'\t' read -r status path rest; do
   [[ -z "${status:-}" ]] && continue
   file="${rest:-$path}"

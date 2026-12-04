@@ -1,34 +1,18 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { DAY_MS, epochToZonedLocal, zonedLocalToEpoch, type PublicConfigDto, type ResultsMode } from '@matwa/shared';
+  import type { PublicConfigDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
-  import { downloadText, localTz, timezones } from '$lib/format';
+  import { downloadText } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
+  import { newSurveyForm, surveyPayload } from '$lib/surveyForm';
   import CopyField from '$components/CopyField.svelte';
-  import Markdown from '$components/Markdown.svelte';
-
-  function randomCode(len = 8): string {
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const bytes = crypto.getRandomValues(new Uint8Array(len));
-    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-  }
+  import SurveyFields from '$components/SurveyFields.svelte';
 
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
-  let title = $state('');
-  let descriptionMd = $state('');
-  let preview = $state(false);
+  let f = $state(newSurveyForm());
   let projects = $state<{ title: string; descriptionMd: string; capacity: number }[]>([{ title: '', descriptionMd: '', capacity: 1 }]);
-  let minRank = $state(1);
-  let maxRank = $state(3);
-  let commentEnabled = $state(true);
-  let timezone = $state(localTz());
-  let deadline = $state('');
-  let expiryDate = $state('');
-  let accessCode = $state(randomCode());
-  let resultsMode = $state<ResultsMode>('code');
-  let resultsCode = $state(randomCode());
   let busy = $state(false);
   let error = $state<string | null>(null);
   let fieldErrors = $state<string[]>([]);
@@ -38,12 +22,8 @@
   let created = $state<{ slug: string; adminToken: string; pin: string } | null>(null);
   let saved = $state(false);
 
-  const tzList = timezones();
-
   onMount(async () => {
     config = await api.get<PublicConfigDto>('/api/config');
-    const exp = Date.now() + 180 * DAY_MS;
-    expiryDate = epochToZonedLocal(exp, timezone).slice(0, 10);
     if (config.turnstileSiteKey) loadTurnstile(config.turnstileSiteKey);
   });
 
@@ -66,39 +46,21 @@
   }
 
   const projectCount = $derived(projects.filter((p) => p.title.trim()).length);
-  const maxExpiry = $derived(epochToZonedLocal(Date.now() + 365 * DAY_MS, timezone).slice(0, 10));
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     error = null;
     fieldErrors = [];
-    let closesAt: number | null = null;
-    let expiresAt: number;
+    let payload: ReturnType<typeof surveyPayload>;
     try {
-      closesAt = deadline ? zonedLocalToEpoch(deadline, timezone) : null;
-      expiresAt = Math.min(zonedLocalToEpoch(`${expiryDate}T23:59`, timezone), Date.now() + 365 * DAY_MS);
+      payload = surveyPayload(f);
     } catch {
       error = t('create.badDate');
       return;
     }
     busy = true;
     try {
-      created = await api.post('/api/surveys', {
-        creationKey,
-        turnstileToken,
-        title,
-        descriptionMd,
-        projects: projects.filter((p) => p.title.trim()),
-        minRank,
-        maxRank,
-        commentEnabled,
-        closesAt,
-        expiresAt,
-        timezone,
-        accessCode,
-        resultsMode,
-        resultsCode: resultsMode === 'code' ? resultsCode : null,
-      });
+      created = await api.post('/api/surveys', { creationKey, turnstileToken, ...payload, projects: projects.filter((p) => p.title.trim()) });
       await tick();
       window.scrollTo({ top: 0 });
     } catch (err) {
@@ -126,16 +88,16 @@
     downloadText(
       `survey-${created.slug}.txt`,
       [
-        `${t('create.doneTitle')} – ${title}`,
+        `${t('create.doneTitle')} – ${f.title}`,
         '',
         `${t('create.adminLink')}: ${adminLink}`,
         `${t('create.pin')}: ${created.pin}`,
         '',
         `${t('create.studentLink')}: ${studentLink}`,
-        `${t('field.accessCode')}: ${accessCode}`,
+        `${t('field.accessCode')}: ${f.accessCode}`,
         '',
         `${t('create.resultsLink')}: ${resultsLink}`,
-        resultsMode === 'code' ? `${t('field.resultsCode')}: ${resultsCode}` : '',
+        f.resultsMode === 'code' ? `${t('field.resultsCode')}: ${f.resultsCode}` : '',
       ].join('\n'),
     );
     saved = true;
@@ -161,9 +123,9 @@
     <div class="card space-y-4">
       <h2 class="font-semibold">{t('create.forStudents')}</h2>
       <CopyField label={t('create.studentLink')} value={studentLink} />
-      <CopyField label={t('field.accessCode')} value={accessCode} />
+      <CopyField label={t('field.accessCode')} value={f.accessCode} />
       <CopyField label={t('create.resultsLink')} value={resultsLink} />
-      {#if resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={resultsCode} />{/if}
+      {#if f.resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={f.resultsCode} />{/if}
     </div>
     <label class="flex items-center gap-2 text-sm">
       <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
@@ -178,112 +140,30 @@
       <p class="mt-1 text-slate-600 dark:text-slate-400">{t('create.subtitle')}</p>
     </div>
 
-    <div class="card space-y-4">
-      <h2 class="font-semibold">{t('create.basics')}</h2>
-      <div>
-        <label class="label" for="title">{t('field.title')}</label>
-        <input id="title" class="input" bind:value={title} required maxlength="200" aria-invalid={has('title')} />
-      </div>
-      <div>
+    <SurveyFields bind:f mode="create" {projectCount} invalid={has}>
+      {#snippet afterBasics()}
+      <div class="card space-y-4">
         <div class="flex items-center justify-between">
-          <label class="label" for="desc">{t('field.description')}</label>
-          <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
+          <h2 class="font-semibold">{t('create.projects')}</h2>
+          <span class="text-xs text-slate-500">{t('create.projectsLater')}</span>
         </div>
-        {#if preview}
-          <div class="input min-h-32"><Markdown source={descriptionMd || '—'} /></div>
-        {:else}
-          <textarea id="desc" class="input min-h-32 font-mono" bind:value={descriptionMd} maxlength="20000"></textarea>
-          <p class="hint">{t('field.markdownHint')}</p>
-        {/if}
-      </div>
-    </div>
-
-    <div class="card space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold">{t('create.projects')}</h2>
-        <span class="text-xs text-slate-500">{t('create.projectsLater')}</span>
-      </div>
-      {#each projects as p, i (i)}
-        <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-          <div class="flex flex-wrap gap-2">
-            <input class="input min-w-48 flex-1" placeholder={t('field.projectTitle')} bind:value={p.title} maxlength="200" aria-label={t('field.projectTitle')} />
-            <label class="flex items-center gap-2 text-sm">
-              {t('field.capacity')}
-              <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
-            </label>
-            <button type="button" class="btn-ghost text-rose-600" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
+        {#each projects as p, i (i)}
+          <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+            <div class="flex flex-wrap gap-2">
+              <input class="input min-w-48 flex-1" placeholder={t('field.projectTitle')} bind:value={p.title} maxlength="200" aria-label={t('field.projectTitle')} />
+              <label class="flex items-center gap-2 text-sm">
+                {t('field.capacity')}
+                <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
+              </label>
+              <button type="button" class="btn-ghost text-rose-600" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
+            </div>
+            <textarea class="input mt-2 font-mono" rows="2" placeholder={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
           </div>
-          <textarea class="input mt-2 font-mono" rows="2" placeholder={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
-        </div>
-      {/each}
-      <button type="button" class="btn-secondary" onclick={() => projects.push({ title: '', descriptionMd: '', capacity: 1 })}>+ {t('create.addProject')}</button>
-    </div>
-
-    <div class="card space-y-4">
-      <h2 class="font-semibold">{t('create.rules')}</h2>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label class="label" for="min">{t('field.minRank')}</label>
-          <input id="min" type="number" class="input" min="1" max="200" bind:value={minRank} aria-invalid={has('minRank')} />
-        </div>
-        <div>
-          <label class="label" for="max">{t('field.maxRank')}</label>
-          <input id="max" type="number" class="input" min="1" max="200" bind:value={maxRank} />
-        </div>
+        {/each}
+        <button type="button" class="btn-secondary" onclick={() => projects.push({ title: '', descriptionMd: '', capacity: 1 })}>+ {t('create.addProject')}</button>
       </div>
-      <p class="hint">{t('field.rankHint', { n: projectCount })}</p>
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4" bind:checked={commentEnabled} /> {t('field.commentEnabled')}</label>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label class="label" for="deadline">{t('field.deadline')}</label>
-          <input id="deadline" type="datetime-local" class="input" bind:value={deadline} aria-invalid={has('closesAt')} />
-          <p class="hint">{t('field.deadlineHint')}</p>
-        </div>
-        <div>
-          <label class="label" for="tz">{t('field.timezone')}</label>
-          <select id="tz" class="input" bind:value={timezone}>
-            {#each tzList as z (z)}<option value={z}>{z}</option>{/each}
-          </select>
-        </div>
-        <div>
-          <label class="label" for="exp">{t('field.expiry')}</label>
-          <input id="exp" type="date" class="input" bind:value={expiryDate} max={maxExpiry} required aria-invalid={has('expiresAt')} />
-          <p class="hint">{t('field.expiryHint')}</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="card space-y-4">
-      <h2 class="font-semibold">{t('create.access')}</h2>
-      <div>
-        <label class="label" for="code">{t('field.accessCode')}</label>
-        <div class="flex gap-2">
-          <input id="code" class="input font-mono" bind:value={accessCode} minlength="6" maxlength="64" aria-invalid={has('accessCode')} />
-          <button type="button" class="btn-secondary" onclick={() => (accessCode = randomCode())}>{t('common.generate')}</button>
-        </div>
-        <p class="hint">{t('field.accessCodeHint')}</p>
-      </div>
-      <fieldset>
-        <legend class="label">{t('field.resultsMode')}</legend>
-        <div class="grid gap-2 sm:grid-cols-3">
-          {#each ['code', 'public', 'private'] as const as m (m)}
-            <label class="flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm {resultsMode === m ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/40' : 'border-slate-200 dark:border-slate-800'}">
-              <input type="radio" name="rm" value={m} bind:group={resultsMode} class="mt-0.5" />
-              <span><span class="font-medium">{t(`resultsMode.${m}`)}</span><br /><span class="text-xs text-slate-500">{t(`resultsMode.${m}.hint`)}</span></span>
-            </label>
-          {/each}
-        </div>
-      </fieldset>
-      {#if resultsMode === 'code'}
-        <div>
-          <label class="label" for="rcode">{t('field.resultsCode')}</label>
-          <div class="flex gap-2">
-            <input id="rcode" class="input font-mono" bind:value={resultsCode} minlength="6" maxlength="64" aria-invalid={has('resultsCode')} />
-            <button type="button" class="btn-secondary" onclick={() => (resultsCode = randomCode())}>{t('common.generate')}</button>
-          </div>
-        </div>
-      {/if}
-    </div>
+      {/snippet}
+    </SurveyFields>
 
     <div class="card space-y-4">
       {#if config?.creationKeyRequired}
@@ -295,7 +175,7 @@
       {/if}
       {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
       {#if error}<p class="alert-error" role="alert">{error}{#if fieldErrors.length} ({fieldErrors.join(', ')}){/if}</p>{/if}
-      <button class="btn-primary w-full py-3" disabled={busy || !title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
+      <button class="btn-primary w-full py-3" disabled={busy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
     </div>

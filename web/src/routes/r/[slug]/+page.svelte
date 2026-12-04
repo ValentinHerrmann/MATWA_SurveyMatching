@@ -4,7 +4,8 @@
   import { normalizeName, type FileKind } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
   import { formatDate } from '$lib/format';
-  import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
+  import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
   import Markdown from '$components/Markdown.svelte';
 
@@ -22,35 +23,22 @@
   let meta = $state<{ title: string; published: boolean; needsCode: boolean } | null>(null);
   let results = $state<Results | null>(null);
   let notFound = $state(false);
-  let code = $state('');
-  let codeError = $state<string | null>(null);
-  let busy = $state(false);
   let query = $state('');
 
   async function load() {
     try {
       const m = await api.get<{ title: string; published: boolean; needsCode: boolean }>(`/api/r/${slug}`);
       meta = m;
-      if (m.published && !m.needsCode) results = await api.get(`/api/r/${slug}/results`);
+      if (m.published && !m.needsCode) await loadResults();
     } catch (e) {
       if ((e as ApiError).status === 404) notFound = true;
     }
   }
   onMount(load);
 
-  async function unlock(e: SubmitEvent) {
-    e.preventDefault();
-    busy = true;
-    codeError = null;
-    try {
-      await api.post(`/api/r/${slug}/unlock`, { code });
-      results = await api.get(`/api/r/${slug}/results`);
-    } catch (err) {
-      codeError = tError((err as ApiError).code);
-    } finally {
-      busy = false;
-    }
-  }
+  const loadResults = async () => {
+    results = await api.get(`/api/r/${slug}/results`);
+  };
 
   const q = $derived(normalizeName(query));
   const hit = (n: string) => q.length > 0 && normalizeName(n).includes(q);
@@ -72,12 +60,7 @@
 {:else if !results}
   <div class="card mx-auto max-w-md">
     <h1 class="mb-3 text-xl font-semibold">{meta.title}</h1>
-    <form class="space-y-3" onsubmit={unlock}>
-      <label class="label" for="rcode">{t('results.enterCode')}</label>
-      <input id="rcode" class="input font-mono tracking-wider" bind:value={code} autocomplete="off" required />
-      {#if codeError}<p class="alert-error" role="alert">{codeError}</p>{/if}
-      <button class="btn-primary w-full" disabled={busy}>{t('results.show')}</button>
-    </form>
+    <CodeForm endpoint="/api/r/{slug}/unlock" label={t('results.enterCode')} submit={t('results.show')} onunlocked={loadResults} />
   </div>
 {:else}
   <div class="space-y-6">

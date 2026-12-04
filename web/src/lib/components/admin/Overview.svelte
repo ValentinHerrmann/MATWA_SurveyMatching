@@ -1,33 +1,21 @@
 <script lang="ts">
   import type { AdminSurveyDto } from '@matwa/shared';
-  import { api, ApiError } from '$lib/api';
+  import { Action, reasonMessage } from '$lib/action.svelte';
+  import { api } from '$lib/api';
   import { formatDate } from '$lib/format';
-  import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
   import CopyField from '../CopyField.svelte';
 
   type Tab = 'overview' | 'projects' | 'files' | 'submissions' | 'matching' | 'settings';
   let { survey, reload, goto }: { survey: AdminSurveyDto; reload: () => Promise<void>; goto: (t: Tab) => void } = $props();
-  let error = $state<string | null>(null);
-  let busy = $state(false);
   const origin = window.location.origin;
   const activeProjects = $derived(survey.projects.filter((p) => !p.withdrawn));
   const capacity = $derived(activeProjects.reduce((a, p) => a + p.capacity, 0));
   const expiresSoon = $derived(survey.expiresAt - Date.now() < 14 * 86_400_000);
 
-  async function transition(to: 'open' | 'closed') {
-    busy = true;
-    error = null;
-    try {
-      await api.post(`/api/admin/${survey.slug}/transition`, { to });
-      await reload();
-    } catch (e) {
-      const ae = e as ApiError;
-      const reason = (ae.details as { reason?: string } | undefined)?.reason;
-      error = reason ? t(`transition.${reason}` as never) : tError(ae.code);
-    } finally {
-      busy = false;
-    }
-  }
+  const act = new Action();
+  const transition = (to: 'open' | 'closed') =>
+    act.run(async () => { await api.post(`/api/admin/${survey.slug}/transition`, { to }); await reload(); }, reasonMessage('transition'));
 
   const steps = $derived([
     { done: activeProjects.length > 0, label: t('overview.stepProjects'), tab: 'projects' as Tab },
@@ -74,15 +62,15 @@
     {#if survey.counts.submissions > capacity && capacity > 0}
       <p class="alert-warn">{t('overview.capacityWarning', { n: survey.counts.submissions - capacity })}</p>
     {/if}
-    {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+    {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
     <div class="flex flex-wrap gap-2">
       {#if survey.status === 'draft'}
-        <button class="btn-primary" disabled={busy} onclick={() => transition('open')}>{t('overview.open')}</button>
+        <button class="btn-primary" disabled={act.busy} onclick={() => transition('open')}>{t('overview.open')}</button>
         <a class="btn-secondary" href="/s/{survey.slug}" target="_blank" rel="noopener">{t('overview.preview')}</a>
       {:else if survey.status === 'open'}
-        <button class="btn-secondary" disabled={busy} onclick={() => transition('closed')}>{t('overview.close')}</button>
+        <button class="btn-secondary" disabled={act.busy} onclick={() => transition('closed')}>{t('overview.close')}</button>
       {:else if survey.status === 'closed'}
-        <button class="btn-secondary" disabled={busy} onclick={() => transition('open')}>{t('overview.reopen')}</button>
+        <button class="btn-secondary" disabled={act.busy} onclick={() => transition('open')}>{t('overview.reopen')}</button>
         <button class="btn-primary" onclick={() => goto('matching')}>{t('overview.toMatching')}</button>
       {:else}
         <a class="btn-primary" href="/r/{survey.slug}" target="_blank" rel="noopener">{t('overview.viewResults')}</a>

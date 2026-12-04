@@ -70,8 +70,8 @@ docker compose run --rm app node dist/cli.js migrate --dry-run
    `export const name = '...'` and `export function up(db: MigrationDb) { ... }`.
 2. Append it to the array in `server/src/migrations/index.ts`.
 3. If it transforms data, add `server/test/migrations/000N.test.ts` with before/after assertions.
-4. Run `pnpm --filter ./server run migrations:lock`. This adds the new hash and updates the schema
-   snapshot. It never rewrites existing entries and fails if one changed.
+4. Run `pnpm --filter ./server run migrations:lock`. This adds the new hash and the hash of the
+   resulting schema. It never rewrites existing entries and fails if one changed.
 5. Generate the fixture for the new head with `pnpm db:fixture`. This writes
    `server/test/fixtures/db/vN.sql` and `vN.expect.json` by driving the real API. Older fixtures stay
    untouched and keep proving that every past version upgrades cleanly.

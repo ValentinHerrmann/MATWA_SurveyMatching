@@ -10,9 +10,10 @@
     type PublicConfigDto,
     type SubmissionDto,
   } from '@matwa/shared';
+  import { Action, reasonMessage } from '$lib/action.svelte';
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
-  import { checkInstance, MatwsError, runAlgorithm } from '$lib/matws';
+  import { checkInstance, runAlgorithm } from '$lib/matws';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import ProfileBar from '../ProfileBar.svelte';
@@ -26,21 +27,20 @@
   let selected = $state<Record<string, boolean>>({});
   let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
   let running = $state(false);
-  let error = $state<string | null>(null);
-  let matwsError = $state<string | null>(null);
   let showText = $state(false);
   let pasteOpen = $state(false);
   let pasteText = $state('');
   let pasteAlg = $state('');
-  let pasteError = $state<string | null>(null);
   let detail = $state<AllocationDto | null>(null);
   let detailOpen = $state(false);
   let editOpen = $state(false);
   let editBase = $state<AllocationDto | null>(null);
   let editInst = $state<InstanceDto | null>(null);
   let editAssign = $state<Record<number, number | null>>({});
-  let editError = $state<string | null>(null);
-  let busy = $state(false);
+  const main = new Action(); // instance building, publish/unpublish/delete
+  const matws = new Action();
+  const paste = new Action();
+  const edit = new Action();
 
   const names = $derived(new Map(subs.map((s) => [s.id, s.name])));
   const rankings = $derived(new Map(subs.map((s) => [s.id, s.ranking])));
@@ -56,36 +56,26 @@
   }
   onMount(loadAll);
 
+  /** MATWA/parse errors carry a readable message; API errors are translated. */
+  const errorText = (e: unknown) => (e instanceof ApiError ? tError(e.code) : e instanceof Error ? e.message : String(e));
+  const refreshAllocations = async () => (allocations = await api.get(`/api/admin/${survey.slug}/allocations`));
+
   async function prepare() {
-    error = null;
-    matwsError = null;
+    matws.error = null;
     algs = null;
     runState = {};
-    busy = true;
-    try {
+    await main.run(async () => {
       await loadAll();
       inst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, {});
-    } catch (e) {
-      const ae = e as ApiError;
-      const reason = (ae.details as { reason?: string } | undefined)?.reason;
-      error = reason ? t(`instance.${reason}` as never) : tError(ae.code);
-    } finally {
-      busy = false;
-    }
+    }, reasonMessage('instance'));
   }
 
   async function check() {
     if (!inst) return;
-    matwsError = null;
-    busy = true;
-    try {
-      algs = await checkInstance(config.matwsUrl, inst.text);
+    await matws.run(async () => {
+      algs = await checkInstance(config.matwsUrl, inst!.text);
       selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
-    } catch (e) {
-      matwsError = (e as MatwsError).message;
-    } finally {
-      busy = false;
-    }
+    }, (e) => t('matching.matwsError', { msg: errorText(e) }));
   }
 
   async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown) {
@@ -116,39 +106,26 @@
         await saveAllocation('matws', a, text, stats, raw);
         runState[a] = { status: 'done' };
       } catch (e) {
-        const msg =
-          e instanceof MatwsError || e instanceof ParseError ? e.message : e instanceof ApiError ? tError(e.code) : String((e as Error).message);
-        runState[a] = { status: 'error', message: msg };
+        runState[a] = { status: 'error', message: errorText(e) };
       }
-      allocations = await api.get(`/api/admin/${survey.slug}/allocations`);
+      await refreshAllocations();
     }
     running = false;
   }
 
   async function submitPaste() {
-    pasteError = null;
-    try {
-      await saveAllocation('paste', pasteAlg.trim() || t('matching.pasted'), pasteText, {});
+    const ok = await paste.run(
+      () => saveAllocation('paste', pasteAlg.trim() || t('matching.pasted'), pasteText, {}),
+      (e) => (e instanceof ParseError ? t('matching.parseError', { msg: e.message }) : null),
+    );
+    if (ok) {
       pasteOpen = false;
       pasteText = '';
-      allocations = await api.get(`/api/admin/${survey.slug}/allocations`);
-    } catch (e) {
-      pasteError = e instanceof ParseError ? t('matching.parseError', { msg: e.message }) : e instanceof ApiError ? tError(e.code) : String(e);
     }
+    await refreshAllocations();
   }
 
-  async function act(fn: () => Promise<unknown>) {
-    error = null;
-    busy = true;
-    try {
-      await fn();
-      await Promise.all([reload(), loadAll()]);
-    } catch (e) {
-      error = tError((e as ApiError).code);
-    } finally {
-      busy = false;
-    }
-  }
+  const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await Promise.all([reload(), loadAll()]); });
 
   function publish(a: AllocationDto) {
     if (!confirm(t('matching.confirmPublish'))) return;
@@ -160,15 +137,10 @@
   }
 
   async function openEdit(a: AllocationDto) {
-    editError = null;
+    edit.error = null;
     editBase = a;
-    try {
-      editInst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, { seed: a.seed });
-    } catch (e) {
-      error = tError((e as ApiError).code);
-      return;
-    }
-    const included = new Set(Object.values(editInst.studentMap));
+    if (!(await main.run(async () => (editInst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, { seed: a.seed }))))) return;
+    const included = new Set(Object.values(editInst!.studentMap));
     editAssign = Object.fromEntries(a.assignments.filter((x) => included.has(x.submissionId)).map((x) => [x.submissionId, x.projectId]));
     for (const sid of included) if (!(sid in editAssign)) editAssign[sid] = null;
     editOpen = true;
@@ -181,22 +153,20 @@
   const editOver = $derived(activeProjects.some((p) => (editLoad.get(p.id) ?? 0) > p.capacity));
   async function saveEdit() {
     if (!editInst || !editBase) return;
-    editError = null;
-    try {
-      await api.post(`/api/admin/${survey.slug}/allocations`, {
-        instanceHash: editInst.instanceHash,
-        seed: editInst.seed,
+    const [base, ei] = [editBase, editInst];
+    const ok = await edit.run(() =>
+      api.post(`/api/admin/${survey.slug}/allocations`, {
+        instanceHash: ei.instanceHash,
+        seed: ei.seed,
         algorithm: t('matching.manual'),
         source: 'manual',
-        parentId: editBase.id,
-        label: `${t('matching.basedOn')} #${editBase.id}`,
+        parentId: base.id,
+        label: `${t('matching.basedOn')} #${base.id}`,
         assignments: Object.entries(editAssign).map(([sid, pid]) => ({ submissionId: Number(sid), projectId: pid })),
-      });
-      editOpen = false;
-      allocations = await api.get(`/api/admin/${survey.slug}/allocations`);
-    } catch (e) {
-      editError = tError((e as ApiError).code);
-    }
+      }),
+    );
+    if (ok) editOpen = false;
+    await refreshAllocations();
   }
 
   const rankOf = (sid: number, pid: number | null) => {
@@ -228,9 +198,9 @@
         <h2 class="font-semibold">1. {t('matching.step1')}</h2>
         <p class="text-sm text-slate-600 dark:text-slate-400">{t('matching.step1Hint')}</p>
       </div>
-      <button class="btn-primary" onclick={prepare} disabled={busy || running}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+      <button class="btn-primary" onclick={prepare} disabled={main.busy || running}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
     </div>
-    {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+    {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
     {#if inst}
       <dl class="grid gap-3 text-sm sm:grid-cols-4">
         <div><dt class="text-slate-500">{t('overview.submissions')}</dt><dd class="text-lg font-semibold">{Object.keys(inst.studentMap).length}</dd></div>
@@ -268,7 +238,7 @@
       </div>
       {#if !algs}
         <div class="flex flex-wrap gap-2">
-          <button class="btn-primary" onclick={check} disabled={busy}>{t('matching.check')}</button>
+          <button class="btn-primary" onclick={check} disabled={matws.busy}>{t('matching.check')}</button>
           <button class="btn-secondary" onclick={() => (pasteOpen = true)}>{t('matching.pasteManual')}</button>
         </div>
       {:else}
@@ -291,9 +261,7 @@
           <button class="btn-secondary" onclick={() => (pasteOpen = true)}>{t('matching.pasteManual')}</button>
         </div>
       {/if}
-      {#if matwsError}
-        <p class="alert-error" role="alert">{t('matching.matwsError', { msg: matwsError })}</p>
-      {/if}
+      {#if matws.error}<p class="alert-error" role="alert">{matws.error}</p>{/if}
       <p class="hint">{t('matching.privacy')}</p>
     </section>
   {/if}
@@ -308,7 +276,7 @@
         <span>{t('matching.isPublished', { date: formatDate(survey.publishedAt ?? 0, i18n.locale) })}</span>
         <span class="flex gap-2">
           <a class="btn-secondary btn-sm" href="/r/{survey.slug}" target="_blank" rel="noopener">{t('overview.viewResults')}</a>
-          <button class="btn-secondary btn-sm" disabled={busy} onclick={() => act(() => api.post(`/api/admin/${survey.slug}/unpublish`))}>{t('matching.unpublish')}</button>
+          <button class="btn-secondary btn-sm" disabled={main.busy} onclick={() => act(() => api.post(`/api/admin/${survey.slug}/unpublish`))}>{t('matching.unpublish')}</button>
         </span>
       </div>
     {/if}
@@ -341,8 +309,8 @@
           <div class="mt-3 flex flex-wrap gap-1">
             <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('common.details')}</button>
             <button class="btn-secondary btn-sm" disabled={a.stale} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
-            <button class="btn-primary btn-sm" disabled={busy || a.stale || !canPublishState || a.published} onclick={() => publish(a)}>{t('matching.publish')}</button>
-            <button class="btn-ghost btn-sm text-rose-600" disabled={busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
+            <button class="btn-primary btn-sm" disabled={main.busy || a.stale || !canPublishState || a.published} onclick={() => publish(a)}>{t('matching.publish')}</button>
+            <button class="btn-ghost btn-sm text-rose-600" disabled={main.busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
           </div>
         </article>
       {/each}
@@ -358,7 +326,7 @@
       <input id="palg" class="input" bind:value={pasteAlg} placeholder="Greedy (1-sided preferences)" />
     </div>
     <textarea class="input min-h-48 font-mono text-xs" bind:value={pasteText} placeholder="Student 1 matched with project 2, supervised by Lecturer 1"></textarea>
-    {#if pasteError}<p class="alert-error">{pasteError}</p>{/if}
+    {#if paste.error}<p class="alert-error">{paste.error}</p>{/if}
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (pasteOpen = false)}>{t('common.cancel')}</button>
@@ -413,7 +381,7 @@
     </tbody>
   </table>
   {#if editOver}<p class="alert-warn mt-3">{t('matching.overCapacity')}</p>{/if}
-  {#if editError}<p class="alert-error mt-3">{editError}</p>{/if}
+  {#if edit.error}<p class="alert-error mt-3">{edit.error}</p>{/if}
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
     <button class="btn-primary" disabled={editOver} onclick={saveEdit}>{t('matching.saveAsNew')}</button>

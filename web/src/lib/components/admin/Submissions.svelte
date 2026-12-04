@@ -1,19 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { AdminSurveyDto, SubmissionDto } from '@matwa/shared';
+  import { Action } from '$lib/action.svelte';
   import { api, ApiError } from '$lib/api';
   import { formatDate } from '$lib/format';
-  import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import RankingEditor from '../RankingEditor.svelte';
 
   let { survey, reload }: { survey: AdminSurveyDto; reload: () => Promise<void> } = $props();
   let subs = $state<SubmissionDto[]>([]);
-  let error = $state<string | null>(null);
   let filter = $state('');
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; name: string; ranking: number[]; comment: string }>({ id: null, name: '', ranking: [], comment: '' });
-  let busy = $state(false);
 
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const activeProjects = $derived(survey.projects.filter((p) => !p.withdrawn));
@@ -24,20 +23,9 @@
   }
   onMount(load);
 
-  async function run(fn: () => Promise<unknown>) {
-    busy = true;
-    error = null;
-    try {
-      await fn();
-      await Promise.all([load(), reload()]);
-      return true;
-    } catch (e) {
-      error = (e as ApiError).code === 'NAME_TAKEN' ? t('student.nameTaken') : tError((e as ApiError).code);
-      return false;
-    } finally {
-      busy = false;
-    }
-  }
+  const act = new Action();
+  const run = (fn: () => Promise<unknown>) =>
+    act.run(async () => { await fn(); await Promise.all([load(), reload()]); }, (e) => (e instanceof ApiError && e.code === 'NAME_TAKEN' ? t('student.nameTaken') : null));
 
   function openNew() {
     editing = { id: null, name: '', ranking: [], comment: '' };
@@ -69,7 +57,7 @@
     </div>
   </div>
   <p class="text-xs text-slate-500">{t('subs.lockHint')}</p>
-  {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+  {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
   <div class="card overflow-x-auto !p-0">
     <table class="w-full text-left text-sm">
@@ -100,11 +88,11 @@
             <td class="px-4 py-3 whitespace-nowrap text-slate-500">{formatDate(s.updatedAt, i18n.locale)}</td>
             <td class="px-4 py-3">
               <div class="flex flex-wrap justify-end gap-1">
-                <button class="btn-ghost btn-sm" disabled={busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/submissions/${s.id}`, { locked: !s.locked }))}>
+                <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/submissions/${s.id}`, { locked: !s.locked }))}>
                   {s.locked ? t('subs.unlock') : t('subs.lock')}
                 </button>
                 <button class="btn-ghost btn-sm" onclick={() => openEdit(s)}>{t('common.edit')}</button>
-                <button class="btn-ghost btn-sm text-rose-600" disabled={busy} onclick={() => remove(s)}>{t('common.delete')}</button>
+                <button class="btn-ghost btn-sm text-rose-600" disabled={act.busy} onclick={() => remove(s)}>{t('common.delete')}</button>
               </div>
             </td>
           </tr>
@@ -127,10 +115,10 @@
       <label class="label" for="sc">{t('student.comment')}</label>
       <textarea id="sc" class="input" rows="2" bind:value={editing.comment} maxlength="2000"></textarea>
     </div>
-    {#if error}<p class="alert-error">{error}</p>{/if}
+    {#if act.error}<p class="alert-error">{act.error}</p>{/if}
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>
+    <button class="btn-primary" disabled={act.busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Modal>

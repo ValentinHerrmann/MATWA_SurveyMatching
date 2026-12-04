@@ -1,5 +1,6 @@
 <script lang="ts">
   import { guessKindByName, type AdminSurveyDto, type FileDto, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
+  import { Action } from '$lib/action.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { formatBytes } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
@@ -9,7 +10,6 @@
   let visibility = $state<FileVisibility>('both');
   let projectId = $state<number | null>(null);
   let queue = $state<{ name: string; size: number; progress: number; error: string | null; warnings: string[] }[]>([]);
-  let error = $state<string | null>(null);
   let input: HTMLInputElement | undefined = $state();
 
   const used = $derived(survey.counts.fileBytes);
@@ -20,7 +20,7 @@
     let total = used;
     const entries = files.map((f) => {
       const warnings: string[] = [];
-      if (guessKindByName(f.name) === 'other') warnings.push(t('files.warnType'));
+      if (guessKindByName(f.name) === 'other') warnings.push(t('files.warnType', { name: f.name }));
       if (f.size > config.limits.fileWarnBytes) warnings.push(t('files.warnSize', { size: formatBytes(config.limits.fileWarnBytes) }));
       total += f.size;
       if (total > config.limits.surveyWarnBytes) warnings.push(t('files.warnTotal', { size: formatBytes(config.limits.surveyWarnBytes) }));
@@ -51,23 +51,11 @@
     queue = queue.filter((q) => q.error);
   }
 
-  async function patch(f: FileDto, body: Record<string, unknown>) {
-    error = null;
-    try {
-      await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, body);
-      await reload();
-    } catch (e) {
-      error = tError((e as ApiError).code);
-    }
-  }
-  async function remove(f: FileDto) {
-    if (!confirm(t('files.confirmDelete', { name: f.filename }))) return;
-    try {
-      await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`);
-      await reload();
-    } catch (e) {
-      error = tError((e as ApiError).code);
-    }
+  const act = new Action();
+  const patch = (f: FileDto, body: Record<string, unknown>) =>
+    act.run(async () => { await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, body); await reload(); });
+  function remove(f: FileDto) {
+    if (confirm(t('files.confirmDelete', { name: f.filename }))) act.run(async () => { await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`); await reload(); });
   }
   function rename(f: FileDto) {
     const n = prompt(t('files.rename'), f.filename);
@@ -106,7 +94,7 @@
     {/each}
   </section>
 
-  {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+  {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
   <section class="space-y-3">
     {#each survey.files as f (f.uuid)}

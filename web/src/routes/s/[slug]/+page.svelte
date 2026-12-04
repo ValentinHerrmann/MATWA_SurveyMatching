@@ -5,6 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { formatDate, localTz } from '$lib/format';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
   import Markdown from '$components/Markdown.svelte';
   import Modal from '$components/Modal.svelte';
@@ -15,8 +16,6 @@
   let info = $state<(StudentSurveyInfoDto & { unlocked: boolean }) | null>(null);
   let survey = $state<StudentSurveyDto | null>(null);
   let notFound = $state(false);
-  let code = $state('');
-  let codeError = $state<string | null>(null);
   let busy = $state(false);
   let name = $state('');
   let ranking = $state<number[]>([]);
@@ -62,21 +61,6 @@
 
   onMount(load);
 
-  async function unlock(e: SubmitEvent) {
-    e.preventDefault();
-    busy = true;
-    codeError = null;
-    try {
-      await api.post(`/api/s/${slug}/unlock`, { code });
-      await loadSurvey();
-      if (info) info.unlocked = true;
-    } catch (err) {
-      codeError = tError((err as ApiError).code);
-    } finally {
-      busy = false;
-    }
-  }
-
   const canSubmit = $derived(
     !!survey && survey.effectiveState === 'open' && name.trim().length > 0 && ranking.length >= survey.minRank && ranking.length <= survey.maxRank,
   );
@@ -116,12 +100,7 @@
       <h1 class="text-xl font-semibold">{info.title}</h1>
       <StateBadge state={info.effectiveState} />
     </div>
-    <form class="space-y-3" onsubmit={unlock}>
-      <label class="label" for="code">{t('student.enterCode')}</label>
-      <input id="code" class="input font-mono tracking-wider" bind:value={code} autocomplete="off" autocapitalize="characters" required />
-      {#if codeError}<p class="alert-error" role="alert">{codeError}</p>{/if}
-      <button class="btn-primary w-full" disabled={busy || code.trim().length < 1}>{t('student.unlock')}</button>
-    </form>
+    <CodeForm endpoint="/api/s/{slug}/unlock" label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={loadSurvey} />
     {#if info.resultsAvailable}
       <p class="mt-4 text-center text-sm"><a class="text-brand-600 underline" href="/r/{slug}">{t('student.toResults')}</a></p>
     {/if}

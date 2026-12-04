@@ -59,7 +59,6 @@ for (const f of walk(migDir, ['.ts'])) {
     const inside = spec.startsWith('.') && resolve(dirname(f), spec).startsWith(migDir + sep);
     if (!inside) report(f, m.index, text, `migrations may only import files inside server/src/migrations (found '${spec}')`);
   }
-  if (/migrations\.lock\.json$|schema\.snapshot\.json$/.test(f)) continue;
   for (const m of text.matchAll(/\bVACUUM\b|journal_mode|\bnode:fs\b|\bfetch\(/gi)) {
     report(f, m.index, text, `forbidden in migrations: ${m[0]}`);
   }

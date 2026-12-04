@@ -1,5 +1,5 @@
 /**
- * Regenerates src/migrations/migrations.lock.json and schema.snapshot.json.
+ * Regenerates src/migrations/migrations.lock.json (hashes of migrations, fixtures and the head schema).
  * Existing entries are NEVER rewritten: if a locked file's hash changed, this script fails.
  * Usage: pnpm --filter ./server run migrations:lock
  */
@@ -15,7 +15,6 @@ import { describeSchema } from '../src/db/schema';
 const migDir = fileURLToPath(new URL('../src/migrations/', import.meta.url));
 const fixDir = fileURLToPath(new URL('../test/fixtures/db/', import.meta.url));
 const lockPath = `${migDir}migrations.lock.json`;
-const snapPath = `${migDir}schema.snapshot.json`;
 
 export const sha = (s: string) => createHash('sha256').update(s.replace(/\r\n/g, '\n')).digest('hex');
 
@@ -46,7 +45,6 @@ const db = new Database(':memory:');
 applyPragmas(db);
 migrate(db, { migrations, lock: lock.migrations, dbPath: null, backupDir: null, appVersion: 'lock' });
 const schema = JSON.stringify(describeSchema(db), null, 2) + '\n';
-writeFileSync(snapPath, schema);
 lock.head = migrations.length;
 lock.schemaSha = sha(schema);
 writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');

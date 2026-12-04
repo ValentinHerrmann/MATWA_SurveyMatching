@@ -45,42 +45,10 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 
-export interface Config {
-  port: number;
-  host: string;
-  dataDir: string;
-  staticDir: string;
-  publicOrigin: string;
-  publicHost: string;
-  creationKey: string;
-  allowOpenCreation: boolean;
-  turnstileSiteKey: string;
-  turnstileSecret: string;
-  clientIpHeader: string;
-  cookieSecure: boolean;
-  fileWarnBytes: number;
-  fileMaxBytes: number;
-  surveyWarnBytes: number;
-  surveyMaxBytes: number;
-  maxActiveSurveys: number;
-  maxSurveysPerIp: number;
-  maxSubmissions: number;
-  maxFilesPerSurvey: number;
-  backupKeep: number;
-  dailyBackup: boolean;
-  dailyBackupKeep: number;
-  matwsUrl: string;
-  logLevel: 'debug' | 'info' | 'warn' | 'error';
-}
-
 export class ConfigError extends Error {}
 
-export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  const parsed = envSchema.safeParse(env);
-  if (!parsed.success) {
-    throw new ConfigError(`Invalid configuration: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
-  }
-  const e = parsed.data;
+/** Validated env -> runtime config. The Config type is derived from this function (single source of truth). */
+function toConfig(e: z.infer<typeof envSchema>) {
   if (!e.CREATION_KEY && !e.ALLOW_OPEN_CREATION) {
     throw new ConfigError('CREATION_KEY is not set. Set it, or set ALLOW_OPEN_CREATION=true to allow anyone to create surveys.');
   }
@@ -92,9 +60,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   } catch {
     throw new ConfigError('PUBLIC_ORIGIN must be a URL like https://survey.example.org');
   }
-  if ((e.TURNSTILE_SITE_KEY && !e.TURNSTILE_SECRET) || (!e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET)) {
-    throw new ConfigError('Set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET, or neither');
-  }
+  if (!!e.TURNSTILE_SITE_KEY !== !!e.TURNSTILE_SECRET) throw new ConfigError('Set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET, or neither');
   if (e.FILE_WARN_MB > e.FILE_MAX_MB || e.SURVEY_WARN_MB > e.SURVEY_MAX_MB || e.FILE_MAX_MB > e.SURVEY_MAX_MB) {
     throw new ConfigError('Upload limits inconsistent: need FILE_WARN_MB <= FILE_MAX_MB <= SURVEY_MAX_MB and SURVEY_WARN_MB <= SURVEY_MAX_MB');
   }
@@ -125,4 +91,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     matwsUrl: e.MATWS_URL,
     logLevel: e.LOG_LEVEL,
   };
+}
+export type Config = ReturnType<typeof toConfig>;
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    throw new ConfigError(`Invalid configuration: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+  }
+  return toConfig(parsed.data);
 }
