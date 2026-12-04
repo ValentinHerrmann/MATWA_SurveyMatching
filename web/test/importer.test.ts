@@ -1,8 +1,27 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import type { PublicConfigDto } from '@matwa/shared';
-import { fixName, ImportError, includedFiles, isJunk, planFromZip, readZip, uploadJobs, validatePlan } from '../src/lib/importer';
+import { ApiError } from '../src/lib/api';
+import {
+  canSwitchLayout,
+  decodeText,
+  fixName,
+  importIntoSurvey,
+  ImportError,
+  includedFiles,
+  isJunk,
+  planFromZip,
+  readZip,
+  uploadJobs,
+  validatePlan,
+} from '../src/lib/importer';
+
+const apiMock = vi.hoisted(() => ({ post: vi.fn(), uploadFile: vi.fn() }));
+vi.mock('../src/lib/api', async (orig) => {
+  const mod = await orig<typeof import('../src/lib/api')>();
+  return { ...mod, api: { ...mod.api, post: apiMock.post }, uploadFile: apiMock.uploadFile };
+});
 
 const PDF = strToU8('%PDF-1.4 test');
 const zip = (files: Record<string, string | Uint8Array>) =>
@@ -122,5 +141,95 @@ describe('importer', () => {
     expect(isJunk('a/b.pdf')).toBe(false);
     expect(fixName('ThemaÃ¼.pdf')).toBe('Themaü.pdf');
     expect(fixName('Café.pdf')).toBe('Café.pdf');
+  });
+
+  it('treats a ZIP with a single folder of files as one project', () => {
+    const { files, root } = readZip(zip({ 'Topic A/brief.pdf': PDF, 'Topic A/slides.pdf': PDF }));
+    expect(root).toBeUndefined();
+    const p = planFromZip(files, root);
+    expect(p.source).toBe('folders');
+    expect(p.options.map((o) => [o.title, o.files.length])).toEqual([['Topic A', 2]]);
+    expect(canSwitchLayout(files, root)).toBe(true);
+    const flat = planFromZip(files, root, 'flat');
+    expect(flat.options.map((o) => o.title)).toEqual(['brief', 'slides']);
+  });
+
+  it('can switch an unwrapped flat ZIP to one project for the wrapper folder', () => {
+    const { files, root } = readZip(zip({ 'Seminar/a/1.pdf': PDF, 'Seminar/b.pdf': PDF }));
+    expect(root).toBe('Seminar');
+    expect(planFromZip(files, root).options.map((o) => o.title)).toEqual(['a']);
+    const flat = planFromZip(files, root, 'flat');
+    expect(flat.options.map((o) => o.files[0]!.path)).toEqual(['a/1.pdf', 'b.pdf']);
+  });
+
+  it('keeps per-file visibility of survey files from survey.json', () => {
+    const manifest = { defaults: { visibility: 'both' }, options: [{ title: 'A' }], surveyFiles: [{ path: 'o.pdf', visibility: 'survey_page' }, { path: 'p.pdf' }] };
+    const p = plan({ 'survey.json': JSON.stringify(manifest), 'o.pdf': PDF, 'p.pdf': PDF });
+    expect(p.surveyFiles.map((f) => f.visibility)).toEqual(['survey_page', undefined]);
+  });
+
+  it('rejects invalid capacities', () => {
+    const p = plan({ 'a.pdf': PDF, 'b.pdf': PDF });
+    p.options[0]!.capacity = 1.5;
+    p.options[1]!.capacity = 2000;
+    expect(validatePlan(p, limits).errors.map((e) => [e.key, e.params?.title])).toEqual([
+      ['import.err.badCapacity', 'a'],
+      ['import.err.badCapacity', 'b'],
+    ]);
+  });
+
+  it('decodes Windows-1252 CSV from Excel', () => {
+    const latin = Uint8Array.from([0x4b, 0xfc, 0x6e, 0x73, 0x74, 0x6c, 0x69, 0x63, 0x68]); // "Künstlich"
+    expect(decodeText(latin)).toBe('Künstlich');
+    expect(decodeText(strToU8('\uFEFFKünstlich'))).toBe('Künstlich');
+    const p = plan({ 'options.csv': Uint8Array.from([...strToU8('title\n'), ...latin]) });
+    expect(p.options[0]!.title).toBe('Künstlich');
+  });
+
+  it('formats schema errors as path and message', () => {
+    expect(() => plan({ 'options.csv': `title\n${'x'.repeat(250)}` })).not.toThrow();
+    try {
+      plan({ 'survey.json': JSON.stringify({ options: [{ title: 'A', capacity: 0 }] }) });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as ImportError).msg).toMatchObject({ key: 'import.err.badManifest', params: { path: 'options.0.capacity' } });
+    }
+  });
+});
+
+describe('importIntoSurvey', () => {
+  beforeEach(() => {
+    apiMock.post.mockReset();
+    apiMock.uploadFile.mockReset().mockResolvedValue({});
+  });
+
+  it("uploads each project's files right after creating it and stops at the first failure", async () => {
+    let next = 1;
+    apiMock.post.mockImplementation(async (_path: string, body: { title: string }) => {
+      if (body.title === 'C') throw new ApiError(429, 'QUOTA_EXCEEDED', 'quota');
+      return { id: next++ };
+    });
+    const p = plan({ 'A/1.pdf': PDF, 'B/2.pdf': PDF, 'C/3.pdf': PDF, 'D/4.pdf': PDF, 'root.pdf': PDF });
+    const r = await importIntoSurvey('slug', p, () => {});
+    expect(r).toEqual({ created: 2, total: 4, stopped: { title: 'C', code: 'QUOTA_EXCEEDED' }, failed: [] });
+    expect(apiMock.uploadFile.mock.calls.map((c) => [(c[1] as File).name, c[2].projectId])).toEqual([
+      ['1.pdf', 1],
+      ['2.pdf', 2],
+    ]);
+  });
+
+  it('uses per-file visibility and reports failed uploads', async () => {
+    apiMock.post.mockResolvedValue({ id: 7 });
+    apiMock.uploadFile.mockImplementation(async (_slug: string, f: File) => {
+      if (f.name === 'bad.pdf') throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'big');
+    });
+    const manifest = { defaults: { visibility: 'results' }, options: [{ title: 'A', files: ['bad.pdf'] }], surveyFiles: [{ path: 'o.pdf', visibility: 'survey_page' }] };
+    const p = plan({ 'survey.json': JSON.stringify(manifest), 'bad.pdf': PDF, 'o.pdf': PDF });
+    const r = await importIntoSurvey('slug', p, () => {});
+    expect(r.failed).toEqual([{ name: 'bad.pdf', code: 'PAYLOAD_TOO_LARGE' }]);
+    expect(apiMock.uploadFile.mock.calls.map((c) => [(c[1] as File).name, c[2]])).toEqual([
+      ['bad.pdf', { visibility: 'results', projectId: 7 }],
+      ['o.pdf', { visibility: 'survey_page', projectId: null }],
+    ]);
   });
 });

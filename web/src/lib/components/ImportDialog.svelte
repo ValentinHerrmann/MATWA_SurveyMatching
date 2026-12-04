@@ -2,7 +2,20 @@
   import { guessKindByName, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
   import { downloadText, formatBytes } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { ImportError, readImport, TEMPLATE_CSV, TEMPLATE_JSON, validatePlan, type Existing, type ImportPlan, type Msg } from '$lib/importer';
+  import {
+    canSwitchLayout,
+    ImportError,
+    planFromZip,
+    readImport,
+    TEMPLATE_CSV,
+    TEMPLATE_JSON,
+    validatePlan,
+    type Existing,
+    type ImportPlan,
+    type ImportRead,
+    type Msg,
+    type ZipLayout,
+  } from '$lib/importer';
   import Modal from './Modal.svelte';
 
   let {
@@ -10,13 +23,16 @@
     limits,
     existing = { projects: 0, files: 0, bytes: 0 },
     busy = false,
+    replaceable = false,
     onapply,
   }: {
     open?: boolean;
     limits: PublicConfigDto['limits'];
     existing?: Existing;
     busy?: boolean;
-    onapply: (plan: ImportPlan) => void | Promise<void>;
+    /** The existing projects may be replaced (New survey form): offers "append" vs. "replace". */
+    replaceable?: boolean;
+    onapply: (plan: ImportPlan, opts: { append: boolean }) => void | Promise<void>;
   } = $props();
 
   let plan = $state<ImportPlan | null>(null);
@@ -24,8 +40,16 @@
   let error = $state<Msg | null>(null);
   let capacityAll = $state<number | null>(null);
   let input: HTMLInputElement | undefined = $state();
+  let append = $state(true);
+  let layout = $state<ZipLayout | null>(null);
+  // Not reactive: the unzipped files, kept to re-plan with another layout.
+  let zip: ImportRead['zip'];
+  // Only the latest pick may set the plan, even if an earlier, larger file finishes reading later.
+  let pickId = 0;
 
-  const check = $derived(plan ? validatePlan(plan, limits, existing) : null);
+  const hasExisting = $derived(existing.projects > 0 || existing.files > 0);
+  const counted = $derived(replaceable && !append ? { projects: 0, files: 0, bytes: 0 } : existing);
+  const check = $derived(plan ? validatePlan(plan, limits, counted) : null);
   const msg = (m: Msg) => t(m.key, m.params);
 
   $effect(() => {
@@ -33,6 +57,9 @@
       plan = null;
       error = null;
       capacityAll = null;
+      layout = null;
+      zip = undefined;
+      pickId++;
       if (input) input.value = '';
     }
   });
@@ -40,15 +67,34 @@
   async function onPick(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
+    const id = ++pickId;
     reading = true;
     error = null;
     plan = null;
+    zip = undefined;
+    layout = null;
     try {
-      plan = await readImport(file);
+      const r = await readImport(file);
+      if (id !== pickId) return;
+      plan = r.plan;
+      zip = r.zip;
+      if (zip && (r.plan.source === 'folders' || r.plan.source === 'flat') && canSwitchLayout(zip.files, zip.root)) layout = r.plan.source;
     } catch (err) {
+      if (id !== pickId) return;
       error = err instanceof ImportError ? err.msg : { key: 'import.err.badZip' };
     } finally {
-      reading = false;
+      if (id === pickId) reading = false;
+    }
+  }
+
+  function switchLayout(next: ZipLayout) {
+    if (!zip || !plan) return;
+    const visibility = plan.visibility;
+    try {
+      plan = { ...planFromZip(zip.files, zip.root, next), visibility };
+      layout = next;
+    } catch (err) {
+      error = err instanceof ImportError ? err.msg : { key: 'import.err.badZip' };
     }
   }
 
@@ -76,7 +122,7 @@
     <p class="text-sm">
       {t('import.template')}
       <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('survey.json', TEMPLATE_JSON, 'application/json')}>survey.json</button>
-      <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('options.csv', '﻿' + TEMPLATE_CSV, 'text/csv')}>options.csv</button>
+      <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('options.csv', '\uFEFF' + TEMPLATE_CSV, 'text/csv')}>options.csv</button>
     </p>
     <input bind:this={input} type="file" accept=".zip,.json,.csv,application/zip" class="input" onchange={onPick} aria-label={t('import.choose')} disabled={busy} />
     {#if reading}<p class="text-sm">{t('import.reading')}</p>{/if}
@@ -84,6 +130,22 @@
 
     {#if plan && check}
       <p class="text-sm font-medium">{t(`import.source.${plan.source}`)}</p>
+      {#if layout}
+        <label class="text-sm">
+          <span class="label">{t('import.layout')}</span>
+          <select class="input w-auto" value={layout} onchange={(e) => switchLayout((e.target as HTMLSelectElement).value as ZipLayout)}>
+            <option value="folders">{t('import.layout.folders')}</option>
+            <option value="flat">{t('import.layout.flat')}</option>
+          </select>
+        </label>
+      {/if}
+      {#if replaceable && hasExisting}
+        <fieldset class="text-sm">
+          <legend class="label">{t('import.appendMode')}</legend>
+          <label class="mr-4 inline-flex items-center gap-2"><input type="radio" bind:group={append} value={true} /> {t('import.append')}</label>
+          <label class="inline-flex items-center gap-2"><input type="radio" bind:group={append} value={false} /> {t('import.replace')}</label>
+        </fieldset>
+      {/if}
       {#each check.errors as m, i (i)}<p class="alert-error" role="alert">{msg(m)}</p>{/each}
       {#if check.warnings.length}
         <div class="alert-warn space-y-1 text-sm">{#each check.warnings as m, i (i)}<p>{msg(m)}</p>{/each}</div>
@@ -158,7 +220,7 @@
   {#snippet footer()}
     {#if check}<span class="mr-auto self-center text-sm text-neutral-500">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
     <button type="button" class="btn-secondary" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
-    <button type="button" class="btn-primary" disabled={busy || !plan || !check || check.errors.length > 0} onclick={() => plan && onapply(plan)}>
+    <button type="button" class="btn-primary" disabled={busy || !plan || !check || check.errors.length > 0} onclick={() => plan && onapply(plan, { append: !replaceable || append })}>
       {t('import.applyCount', { n: check?.options ?? 0 })}
     </button>
   {/snippet}

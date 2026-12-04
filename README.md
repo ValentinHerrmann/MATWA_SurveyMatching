@@ -42,7 +42,9 @@ created. Projects and attachments then go through the normal API, so all limits 
 | `survey.json` | Survey settings and projects. Can be uploaded alone or placed at the root of a ZIP; its `files` entries are paths inside the ZIP, and a folder path attaches every file below it. |
 | `options.csv` | Columns `title;description;capacity;files`. `,` also works as the separator, `files` are separated by `\|`, and German headers work too. Can be uploaded alone or placed at the root of a ZIP. |
 
-Templates for both config files can be downloaded in the import dialog. Access and results codes
+For ZIPs without a config file, the dialog shows the detected layout (one project per folder or
+one project per file) and lets you switch it. CSV files may be UTF-8 or Windows-1252 (Excel's
+default in German locales). Templates for both config files can be downloaded in the import dialog. Access and results codes
 are never imported; they are always generated.
 
 ```json

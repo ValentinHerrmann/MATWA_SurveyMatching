@@ -3,7 +3,7 @@
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
-  import { includedOptions, uploadPlanFiles, type ImportPlan } from '$lib/importer';
+  import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
@@ -12,6 +12,7 @@
   let importOpen = $state(false);
   let importProgress = $state<string | null>(null);
   let importFailed = $state<{ name: string; code: string }[]>([]);
+  let importStopped = $state<string | null>(null);
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
@@ -52,21 +53,15 @@
   }
   async function applyImport(plan: ImportPlan) {
     importFailed = [];
+    importStopped = null;
     importOpen = false;
     await act.run(async () => {
-      const opts = includedOptions(plan);
-      const ids: number[] = [];
       try {
-        for (const [i, o] of opts.entries()) {
-          importProgress = t('import.creating', { done: i, total: opts.length });
-          const r = await api.post<{ id: number }>(`/api/admin/${survey.slug}/projects`, {
-            title: o.title.trim(),
-            descriptionMd: o.descriptionMd,
-            capacity: Number(o.capacity) || 1,
-          });
-          ids.push(r.id);
+        const r = await importIntoSurvey(survey.slug, plan, (m) => (importProgress = t(m.key, m.params)));
+        importFailed = r.failed;
+        if (r.stopped) {
+          importStopped = t('import.stopped', { created: r.created, total: r.total, title: r.stopped.title, error: tError(r.stopped.code) });
         }
-        importFailed = await uploadPlanFiles(survey.slug, plan, ids, (done, total) => (importProgress = t('import.uploading', { done, total })));
       } finally {
         importProgress = null;
         await reload();
@@ -87,6 +82,7 @@
   </div>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   {#if importProgress}<p class="text-sm" role="status">{importProgress}</p>{/if}
+  {#if importStopped}<p class="alert-error" role="alert">{importStopped}</p>{/if}
   {#if importFailed.length}
     <div class="alert-error" role="alert">
       <p>{t('import.uploadFailed', { n: importFailed.length })}</p>

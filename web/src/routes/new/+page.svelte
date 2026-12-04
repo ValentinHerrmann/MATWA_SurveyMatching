@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { AdminSurveyDto, FileVisibility, PublicConfigDto } from '@matwa/shared';
+  import type { AdminSurveyDto, PublicConfigDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
@@ -18,7 +18,6 @@
   let projects = $state<Row[]>([{ title: '', descriptionMd: '', capacity: 1 }]);
   // Attachments from an import; uploaded right after the survey has been created.
   let surveyFiles = $state<ImportFile[]>([]);
-  let fileVisibility = $state<FileVisibility>('both');
   let importOpen = $state(false);
   let uploadStatus = $state<string | null>(null);
   let uploadFailed = $state<{ name: string; code: string }[]>([]);
@@ -57,31 +56,42 @@
   const projectCount = $derived(projects.filter((p) => p.title.trim()).length);
   const pendingFiles = $derived(projects.filter((p) => p.title.trim()).reduce((n, p) => n + (p.files?.length ?? 0), 0) + surveyFiles.length);
 
-  function applyImport(plan: ImportPlan) {
+  const pendingBytes = $derived(
+    projects.filter((p) => p.title.trim()).reduce((n, p) => n + (p.files ?? []).reduce((m, x) => m + x.data.byteLength, 0), 0) +
+      surveyFiles.reduce((n, x) => n + x.data.byteLength, 0),
+  );
+
+  function applyImport(plan: ImportPlan, opts: { append: boolean }) {
+    // Each file keeps the visibility of its own import, also when several imports are appended.
+    const withVisibility = (x: ImportFile): ImportFile => ({ ...x, visibility: x.visibility ?? plan.visibility });
     const rows: Row[] = includedOptions(plan).map((o) => ({
       title: o.title.trim(),
       descriptionMd: o.descriptionMd,
       capacity: Number(o.capacity) || 1,
-      files: o.files.filter((x) => x.include),
+      files: o.files.filter((x) => x.include).map(withVisibility),
     }));
     const filled = projects.filter((p) => p.title.trim() || p.descriptionMd.trim());
-    projects = filled.length && !confirm(t('import.replaceOrAppend')) ? [...filled, ...rows] : rows;
-    surveyFiles = plan.surveyFiles.filter((x) => x.include);
-    fileVisibility = plan.visibility;
+    const imported = plan.surveyFiles.filter((x) => x.include).map(withVisibility);
+    if (opts.append) {
+      projects = [...filled, ...rows];
+      surveyFiles = [...surveyFiles, ...imported];
+    } else {
+      projects = rows;
+      surveyFiles = imported;
+    }
     f = applyManifestSurvey(f, plan.survey);
     if (!f.title.trim() && plan.surveyTitle) f.title = plan.surveyTitle.slice(0, 200);
     importOpen = false;
   }
 
-  /** Logs in with the fresh credentials and uploads the imported attachments. */
-  async function uploadPending(c: { slug: string; adminToken: string; pin: string }, submitted: Row[]) {
+  /** Uploads the imported attachments; creating the survey already started an admin session. */
+  async function uploadPending(c: { slug: string }, submitted: Row[]) {
     uploadFailed = [];
     try {
-      await api.post(`/api/admin/${c.slug}/session`, { token: c.adminToken, pin: c.pin });
       const s = await api.get<AdminSurveyDto>(`/api/admin/${c.slug}`);
       const plan: ImportPlan = {
         source: 'manifest',
-        visibility: fileVisibility,
+        visibility: 'both',
         options: submitted.map((p) => ({ ...p, include: true, files: p.files ?? [] })),
         surveyFiles,
         warnings: [],
@@ -254,4 +264,12 @@
   </form>
 {/if}
 
-{#if config}<ImportDialog bind:open={importOpen} limits={config.limits} onapply={applyImport} />{/if}
+{#if config}
+  <ImportDialog
+    bind:open={importOpen}
+    limits={config.limits}
+    existing={{ projects: projectCount, files: pendingFiles, bytes: pendingBytes }}
+    replaceable
+    onapply={applyImport}
+  />
+{/if}

@@ -1,16 +1,17 @@
-import { strFromU8, unzipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import {
   CsvImportError,
+  MAX_CAPACITY,
   deriveTitle,
   guessKindByName,
-  importManifestSchema,
+  checkManifest,
   MAX_PROJECTS,
   parseOptionsCsv,
   type FileVisibility,
   type ImportManifest,
   type PublicConfigDto,
 } from '@matwa/shared';
-import { ApiError, uploadFile } from './api';
+import { api, ApiError, uploadFile } from './api';
 import type { MessageKey } from './i18n/index.svelte';
 
 /**
@@ -29,6 +30,8 @@ export interface ImportFile {
   name: string;
   data: Uint8Array;
   include: boolean;
+  /** Overrides the plan-wide visibility (from `surveyFiles[].visibility` in survey.json). */
+  visibility?: FileVisibility;
 }
 export interface ImportOption {
   title: string;
@@ -83,7 +86,19 @@ export function fixName(name: string): string {
   }
 }
 
-const decodeText = (data: Uint8Array) => strFromU8(data).replace(/^﻿/, '');
+/**
+ * Decodes text files: UTF-8 when valid, otherwise Windows-1252 (what German Excel writes for
+ * "CSV (semicolon-separated)").
+ */
+export function decodeText(data: Uint8Array): string {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(data);
+  }
+  return text.replace(/^\uFEFF/, '');
+}
 
 function makeFile(path: string, data: Uint8Array): ImportFile {
   return { path, name: baseName(path), data, include: true };
@@ -98,12 +113,18 @@ export function readZip(bytes: Uint8Array): { files: Map<string, Uint8Array>; ro
     throw new ImportError({ key: 'import.err.badZip' });
   }
   let entries = Object.entries(raw).map(([n, d]) => [fixName(n).replace(/\\/g, '/').replace(/^\/+/, ''), d] as const);
-  // Unwrap a single top-level folder (Moodle puts everything into "<Folder name>/").
+  // Unwrap a single top-level folder (Moodle puts everything into "<Folder name>/"), but only if it
+  // is a wrapper: with no subfolders or manifest inside, that folder is itself the only project.
   let root: string | undefined;
   const tops = new Set(entries.map(([p]) => p.split('/')[0]));
   if (tops.size === 1 && entries.every(([p]) => p.includes('/'))) {
-    root = [...tops][0]!;
-    entries = entries.map(([p, d]) => [p.slice(root!.length + 1), d] as const);
+    const top = [...tops][0]!;
+    const inner = entries.map(([p, d]) => [p.slice(top.length + 1), d] as const);
+    const manifest = [...MANIFEST_JSON, ...MANIFEST_CSV];
+    if (inner.some(([p]) => p.includes('/') || manifest.includes(p.toLowerCase()))) {
+      root = top;
+      entries = inner;
+    }
   }
   return { files: new Map(entries), root };
 }
@@ -140,7 +161,7 @@ function fromManifest(
     include: true,
     files: (o.files ?? []).flatMap(resolve),
   }));
-  const surveyFiles = manifest.surveyFiles.flatMap((f) => resolve(f.path));
+  const surveyFiles = manifest.surveyFiles.flatMap((f) => resolve(f.path).map((x) => (f.visibility ? { ...x, visibility: f.visibility } : x)));
   const manifestNames = new Set([...MANIFEST_JSON, ...MANIFEST_CSV]);
   const unused = [...files.keys()].filter((p) => !used.has(p) && !manifestNames.has(p.toLowerCase()));
   if (files.size && unused.length) warnings.push({ key: 'import.warn.unreferenced', params: { n: unused.length } });
@@ -153,6 +174,12 @@ function fromManifest(
   };
 }
 
+function toManifest(value: unknown): ImportManifest {
+  const r = checkManifest(value);
+  if (!r.ok) throw new ImportError({ key: 'import.err.badManifest', params: { path: r.path, message: r.message } });
+  return r.manifest;
+}
+
 function parseManifestJson(text: string): ImportManifest {
   let json: unknown;
   try {
@@ -160,34 +187,41 @@ function parseManifestJson(text: string): ImportManifest {
   } catch {
     throw new ImportError({ key: 'import.err.badJson' });
   }
-  const r = importManifestSchema.safeParse(json);
-  if (!r.success) {
-    const issue = r.error.issues[0]!;
-    throw new ImportError({ key: 'import.err.badManifest', params: { path: issue.path.join('.') || '–', message: issue.message } });
-  }
-  return r.data;
+  return toManifest(json);
 }
 
 function parseCsvManifest(text: string): ImportManifest {
+  let options;
   try {
-    return importManifestSchema.parse({ options: parseOptionsCsv(text) });
+    options = parseOptionsCsv(text);
   } catch (e) {
     if (e instanceof CsvImportError) {
       throw new ImportError({ key: `import.err.csv.${e.code}` as MessageKey, params: { row: e.row ?? '' } });
     }
-    throw new ImportError({ key: 'import.err.badManifest', params: { path: '–', message: (e as Error).message } });
+    throw e;
   }
+  return toManifest({ options });
 }
 
-/** Builds a plan from the files of an (already unwrapped) ZIP. */
-export function planFromZip(files: Map<string, Uint8Array>, root?: string): ImportPlan {
+export type ZipLayout = 'folders' | 'flat';
+
+/** Whether both layouts give a sensible result, so the user may switch between them. */
+export function canSwitchLayout(files: Map<string, Uint8Array>, root?: string): boolean {
+  return !!root || [...files.keys()].some((p) => p.includes('/'));
+}
+
+/**
+ * Builds a plan from the files of an (already unwrapped) ZIP. Without `layout` it is detected:
+ * a manifest wins, then subfolders mean one project per folder, otherwise one project per file.
+ */
+export function planFromZip(files: Map<string, Uint8Array>, root?: string, layout?: ZipLayout): ImportPlan {
   const warnings: Msg[] = [];
   if (!files.size) throw new ImportError({ key: 'import.err.empty' });
   const atRoot = (names: string[]) => [...files.keys()].find((p) => !p.includes('/') && names.includes(p.toLowerCase()));
 
   const jsonName = atRoot(MANIFEST_JSON);
   const csvName = atRoot(MANIFEST_CSV);
-  if (jsonName || csvName) {
+  if (!layout && (jsonName || csvName)) {
     const text = decodeText(files.get((jsonName ?? csvName)!)!);
     const manifest = jsonName ? parseManifestJson(text) : parseCsvManifest(text);
     const rest = new Map(files);
@@ -196,9 +230,15 @@ export function planFromZip(files: Map<string, Uint8Array>, root?: string): Impo
     return { source: 'manifest', ...m, surveyTitle: m.surveyTitle ?? root, warnings };
   }
 
-  const paths = [...files.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  let paths = [...files.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const nested = paths.some((p) => p.includes('/'));
-  if (nested) {
+  if (layout === 'folders' && !nested && root) {
+    // The unwrapped folder becomes the single project.
+    files = new Map([...files].map(([p, d]) => [`${root}/${p}`, d]));
+    paths = paths.map((p) => `${root}/${p}`);
+    root = undefined;
+  }
+  if (layout ? layout === 'folders' : nested) {
     // Moodle folder download: one subfolder per option.
     const groups = new Map<string, string[]>();
     const surveyFiles: ImportFile[] = [];
@@ -225,8 +265,9 @@ export function planFromZip(files: Map<string, Uint8Array>, root?: string): Impo
   }
 
   // Flat ZIP (Artemis): one option per file.
+  const names = paths.map(baseName);
   const options: ImportOption[] = paths.map((p) => ({
-    title: deriveTitle(p, paths),
+    title: deriveTitle(baseName(p), names),
     descriptionMd: '',
     capacity: 1,
     include: true,
@@ -239,8 +280,14 @@ export function planFromZip(files: Map<string, Uint8Array>, root?: string): Impo
   return { source: 'flat', surveyTitle: root, visibility: 'both', options, surveyFiles: [], warnings };
 }
 
+export interface ImportRead {
+  plan: ImportPlan;
+  /** The unzipped files, to re-plan with another layout. */
+  zip?: { files: Map<string, Uint8Array>; root?: string };
+}
+
 /** Reads a `.zip`, `.json` or `.csv` file into a plan. Throws `ImportError`. */
-export async function readImport(file: File): Promise<ImportPlan> {
+export async function readImport(file: File): Promise<ImportRead> {
   const lower = file.name.toLowerCase();
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (lower.endsWith('.json') || lower.endsWith('.csv')) {
@@ -249,11 +296,11 @@ export async function readImport(file: File): Promise<ImportPlan> {
     const warnings: Msg[] = [];
     const m = fromManifest(manifest, new Map(), lower.endsWith('.json') ? 'manifest' : 'csv', warnings);
     if (!m.options.length) throw new ImportError({ key: 'import.err.empty' });
-    return { source: lower.endsWith('.json') ? 'manifest' : 'csv', ...m, warnings };
+    return { plan: { source: lower.endsWith('.json') ? 'manifest' : 'csv', ...m, warnings } };
   }
   if (!lower.endsWith('.zip') && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new ImportError({ key: 'import.err.unsupported' });
-  const { files, root } = readZip(bytes);
-  return planFromZip(files, root);
+  const zip = readZip(bytes);
+  return { plan: planFromZip(zip.files, zip.root), zip };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -279,6 +326,10 @@ export function validatePlan(plan: ImportPlan, limits: PublicConfigDto['limits']
   const files = includedFiles(plan);
   const maxProjects = Math.min(limits.maxProjects, MAX_PROJECTS);
   if (!opts.length) errors.push({ key: 'import.err.noOptions' });
+  for (const o of opts) {
+    const c = Number(o.capacity);
+    if (!Number.isInteger(c) || c < 1 || c > MAX_CAPACITY) errors.push({ key: 'import.err.badCapacity', params: { title: o.title.trim(), max: MAX_CAPACITY } });
+  }
   if (existing.projects + opts.length > maxProjects) {
     errors.push({ key: 'import.err.tooManyOptions', params: { n: existing.projects + opts.length, max: maxProjects } });
   }
@@ -365,11 +416,62 @@ export async function uploadPlanFiles(
   onProgress(0, jobs.length);
   for (const [i, job] of jobs.entries()) {
     try {
-      await uploadFile(slug, toFile(job.file), { visibility: plan.visibility, projectId: job.projectId }, () => {});
+      await uploadFile(slug, toFile(job.file), { visibility: job.file.visibility ?? plan.visibility, projectId: job.projectId }, () => {});
     } catch (e) {
       failed.push({ name: job.file.path, code: e instanceof ApiError ? e.code : 'INTERNAL' });
     }
     onProgress(i + 1, jobs.length);
   }
   return failed;
+}
+
+export interface ImportResult {
+  /** Number of projects created, in plan order. */
+  created: number;
+  total: number;
+  /** The project whose creation failed; later projects (and survey files) were not imported. */
+  stopped?: { title: string; code: string };
+  failed: { name: string; code: string }[];
+}
+
+/**
+ * Imports into an existing survey: each project is created and its files are uploaded right away,
+ * so a failure leaves every created project complete. Survey-level files come last.
+ */
+export async function importIntoSurvey(slug: string, plan: ImportPlan, onProgress: (m: Msg) => void): Promise<ImportResult> {
+  const opts = includedOptions(plan);
+  const totalFiles = includedFiles(plan).length;
+  const failed: ImportResult['failed'] = [];
+  let uploaded = 0;
+  const upload = async (files: ImportFile[], projectId: number | null) => {
+    for (const f of files.filter((x) => x.include)) {
+      onProgress({ key: 'import.uploading', params: { done: uploaded, total: totalFiles } });
+      try {
+        await uploadFile(slug, toFile(f), { visibility: f.visibility ?? plan.visibility, projectId }, () => {});
+      } catch (e) {
+        failed.push({ name: f.path, code: e instanceof ApiError ? e.code : 'INTERNAL' });
+      }
+      uploaded++;
+    }
+  };
+  let created = 0;
+  for (const o of opts) {
+    onProgress({ key: 'import.creating', params: { done: created, total: opts.length } });
+    let id: number;
+    try {
+      id = (
+        await api.post<{ id: number }>(`/api/admin/${slug}/projects`, {
+          title: o.title.trim(),
+          descriptionMd: o.descriptionMd,
+          capacity: Number(o.capacity),
+        })
+      ).id;
+    } catch (e) {
+      return { created, total: opts.length, stopped: { title: o.title.trim(), code: e instanceof ApiError ? e.code : 'INTERNAL' }, failed };
+    }
+    created++;
+    await upload(o.files, id);
+  }
+  await upload(plan.surveyFiles, null);
+  return { created, total: opts.length, failed };
 }

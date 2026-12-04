@@ -69,6 +69,16 @@ export const importManifestSchema = z.object({
 export type ImportManifest = z.infer<typeof importManifestSchema>;
 export type ImportManifestOption = ImportManifest['options'][number];
 
+export type ManifestCheck = { ok: true; manifest: ImportManifest } | { ok: false; path: string; message: string };
+
+/** Validates a parsed manifest; on failure returns the first issue in a displayable form. */
+export function checkManifest(value: unknown): ManifestCheck {
+  const r = importManifestSchema.safeParse(value);
+  if (r.success) return { ok: true, manifest: r.data };
+  const issue = r.error.issues[0]!;
+  return { ok: false, path: issue.path.join('.') || '–', message: issue.message };
+}
+
 // ---------------------------------------------------------------------------------------------
 // CSV
 // ---------------------------------------------------------------------------------------------
@@ -76,18 +86,31 @@ export type ImportManifestOption = ImportManifest['options'][number];
 export class CsvImportError extends Error {
   constructor(
     public readonly code: 'EMPTY' | 'NO_TITLE_COLUMN' | 'BAD_CAPACITY' | 'TOO_MANY_ROWS',
+    /** 1-based line in the file. */
     public readonly row?: number,
   ) {
-    super(`${code}${row !== undefined ? ` (row ${row})` : ''}`);
+    super(`${code}${row !== undefined ? ` (line ${row})` : ''}`);
   }
 }
 
-/** RFC 4180-ish CSV tokenizer: quoted fields, doubled quotes, newlines inside quotes. */
-export function parseCsv(text: string, sep: string): string[][] {
-  const rows: string[][] = [];
+export interface CsvRow {
+  cells: string[];
+  /** 1-based line in the source text where the row starts. */
+  line: number;
+}
+
+/**
+ * RFC 4180-ish CSV tokenizer: quoted fields, doubled quotes, newlines inside quotes.
+ * Blank rows are dropped; every row keeps the line number it starts on.
+ */
+export function parseCsvRows(text: string, sep: string): CsvRow[] {
+  const rows: CsvRow[] = [];
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let line = 1;
+  let rowLine = 1;
+  const isBreak = (i: number) => text[i] === '\n' || (text[i] === '\r' && text[i + 1] !== '\n');
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quoted) {
@@ -96,7 +119,10 @@ export function parseCsv(text: string, sep: string): string[][] {
           field += '"';
           i++;
         } else quoted = false;
-      } else field += ch;
+      } else {
+        field += ch;
+        if (isBreak(i)) line++;
+      }
     } else if (ch === '"' && field === '') quoted = true;
     else if (ch === sep) {
       row.push(field);
@@ -104,16 +130,23 @@ export function parseCsv(text: string, sep: string): string[][] {
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       row.push(field);
-      rows.push(row);
+      rows.push({ cells: row, line: rowLine });
       row = [];
       field = '';
+      line++;
+      rowLine = line;
     } else field += ch;
   }
   if (field !== '' || row.length) {
     row.push(field);
-    rows.push(row);
+    rows.push({ cells: row, line: rowLine });
   }
-  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+  return rows.filter((r) => r.cells.some((c) => c.trim() !== ''));
+}
+
+/** Like `parseCsvRows`, without line numbers. */
+export function parseCsv(text: string, sep: string): string[][] {
+  return parseCsvRows(text, sep).map((r) => r.cells);
 }
 
 const HEADER_ALIASES: Record<'title' | 'description' | 'capacity' | 'files', string[]> = {
@@ -128,12 +161,12 @@ const HEADER_ALIASES: Record<'title' | 'description' | 'capacity' | 'files', str
  * Separator `;` or `,` is detected from the header line; English and German headers are accepted.
  */
 export function parseOptionsCsv(input: string): ImportManifestOption[] {
-  const text = input.replace(/^﻿/, '');
+  const text = input.replace(/^\uFEFF/, '');
   const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
   const sep = (firstLine.match(/;/g)?.length ?? 0) >= (firstLine.match(/,/g)?.length ?? 0) ? ';' : ',';
-  const rows = parseCsv(text, sep);
+  const rows = parseCsvRows(text, sep);
   if (!rows.length) throw new CsvImportError('EMPTY');
-  const header = rows[0]!.map((h) => h.trim().toLowerCase());
+  const header = rows[0]!.cells.map((h) => h.trim().toLowerCase());
   const col = (k: keyof typeof HEADER_ALIASES) => header.findIndex((h) => HEADER_ALIASES[k].includes(h));
   const ti = col('title');
   if (ti < 0) throw new CsvImportError('NO_TITLE_COLUMN');
@@ -143,7 +176,7 @@ export function parseOptionsCsv(input: string): ImportManifestOption[] {
   const body = rows.slice(1);
   if (body.length > MAX_PROJECTS) throw new CsvImportError('TOO_MANY_ROWS');
   const out: ImportManifestOption[] = [];
-  body.forEach((r, idx) => {
+  body.forEach(({ cells: r, line }) => {
     const title = (r[ti] ?? '').trim().slice(0, MAX_TITLE);
     if (!title) return;
     const opt: ImportManifestOption = { title };
@@ -152,7 +185,7 @@ export function parseOptionsCsv(input: string): ImportManifestOption[] {
     const capRaw = ci >= 0 ? (r[ci] ?? '').trim() : '';
     if (capRaw) {
       const cap = Number(capRaw);
-      if (!Number.isInteger(cap) || cap < 1 || cap > MAX_CAPACITY) throw new CsvImportError('BAD_CAPACITY', idx + 2);
+      if (!Number.isInteger(cap) || cap < 1 || cap > MAX_CAPACITY) throw new CsvImportError('BAD_CAPACITY', line);
       opt.capacity = cap;
     }
     const files = fi >= 0 ? (r[fi] ?? '').split('|').map((s) => s.trim()).filter(Boolean) : [];

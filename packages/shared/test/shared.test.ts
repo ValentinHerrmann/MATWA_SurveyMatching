@@ -265,7 +265,7 @@ describe('import helpers', () => {
     expect(names.map((n) => deriveTitle(n, names))).toEqual(['Graph', 'Grammar']);
   });
   it('parses options.csv with ; and quotes', () => {
-    const csv = '﻿title;description;capacity;files\r\nTopic A;"Multi\nline; ""quoted""";3;a.pdf | b.md\r\n;;;\r\nTopic B;;;\r\n';
+    const csv = '\uFEFFtitle;description;capacity;files\r\nTopic A;"Multi\nline; ""quoted""";3;a.pdf | b.md\r\n;;;\r\nTopic B;;;\r\n';
     expect(parseOptionsCsv(csv)).toEqual([
       { title: 'Topic A', descriptionMd: 'Multi\nline; "quoted"', capacity: 3, files: ['a.pdf', 'b.md'] },
       { title: 'Topic B' },
@@ -278,7 +278,7 @@ describe('import helpers', () => {
   });
   it('rejects CSV without title column or with bad capacity', () => {
     expect(() => parseOptionsCsv('foo;bar\n1;2')).toThrow(CsvImportError);
-    expect(() => parseOptionsCsv('title;capacity\nA;0')).toThrow(/BAD_CAPACITY \(row 2\)/);
+    expect(() => parseOptionsCsv('title;capacity\nA;0')).toThrow(/BAD_CAPACITY \(line 2\)/);
   });
   it('validates the manifest', () => {
     const m = importManifestSchema.parse({ options: [{ title: ' A ', files: ['A/x.pdf'] }], defaults: { capacity: 2 } });
@@ -288,5 +288,12 @@ describe('import helpers', () => {
     expect(importManifestSchema.safeParse({ options: [{ title: 'A', capacity: 0 }] }).success).toBe(false);
     expect(importManifestSchema.safeParse({ survey: { accessCode: 'secret123' } }).success).toBe(false);
     expect(importManifestSchema.safeParse({ survey: { closesAt: '2027-01-31' } }).success).toBe(false);
+  });
+});
+
+describe('CSV line numbers', () => {
+  it('reports the source line, skipping blank lines and multi-line fields', () => {
+    expect(() => parseOptionsCsv('title;capacity\n\nA;1\n"B\nb";x')).toThrow(/BAD_CAPACITY \(line 4\)/);
+    expect(() => parseOptionsCsv('title;capacity\r\n\r\nA;1\r\n\r\nB;0')).toThrow(/BAD_CAPACITY \(line 5\)/);
   });
 });
