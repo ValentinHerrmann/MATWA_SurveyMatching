@@ -16,6 +16,10 @@ import {
   createSurveySchema,
   studentSubmissionSchema,
   fileKind,
+  deriveTitle,
+  parseOptionsCsv,
+  CsvImportError,
+  importManifestSchema,
 } from '../src/index';
 
 describe('normalizeName', () => {
@@ -243,5 +247,46 @@ describe('schemas', () => {
     expect(fileKind('fake.pdf', 'application/octet-stream')).toBe('other');
     expect(fileKind('readme.md', '')).toBe('markdown');
     expect(fileKind('x.exe', '')).toBe('other');
+  });
+});
+
+describe('import helpers', () => {
+  it('derives titles from Artemis submission names', () => {
+    const names = ['Abgabe_Lastenheft-nilssamuel-12153513.pdf', 'Abgabe_Lastenheft-annamaria-12153514.pdf', 'Abgabe_Lastenheft-tomk-12153600.pdf'];
+    expect(names.map((n) => deriveTitle(n, names))).toEqual(['nilssamuel', 'annamaria', 'tomk']);
+  });
+  it('keeps a single file title readable', () => {
+    expect(deriveTitle('Abgabe_Lastenheft-nilssamuel-12153513.pdf')).toBe('Abgabe Lastenheft-nilssamuel');
+    expect(deriveTitle('Topic_A.pdf', ['Topic_A.pdf', 'Topic_B.pdf'])).toBe('A');
+    expect(deriveTitle('.pdf')).toBe('.pdf');
+  });
+  it('does not cut inside a word', () => {
+    const names = ['Graph.pdf', 'Grammar.pdf'];
+    expect(names.map((n) => deriveTitle(n, names))).toEqual(['Graph', 'Grammar']);
+  });
+  it('parses options.csv with ; and quotes', () => {
+    const csv = '﻿title;description;capacity;files\r\nTopic A;"Multi\nline; ""quoted""";3;a.pdf | b.md\r\n;;;\r\nTopic B;;;\r\n';
+    expect(parseOptionsCsv(csv)).toEqual([
+      { title: 'Topic A', descriptionMd: 'Multi\nline; "quoted"', capacity: 3, files: ['a.pdf', 'b.md'] },
+      { title: 'Topic B' },
+    ]);
+  });
+  it('parses comma-separated CSV with German headers', () => {
+    expect(parseOptionsCsv('Titel,Beschreibung,Plätze,Dateien\nThema 1,Text,2,x.pdf')).toEqual([
+      { title: 'Thema 1', descriptionMd: 'Text', capacity: 2, files: ['x.pdf'] },
+    ]);
+  });
+  it('rejects CSV without title column or with bad capacity', () => {
+    expect(() => parseOptionsCsv('foo;bar\n1;2')).toThrow(CsvImportError);
+    expect(() => parseOptionsCsv('title;capacity\nA;0')).toThrow(/BAD_CAPACITY \(row 2\)/);
+  });
+  it('validates the manifest', () => {
+    const m = importManifestSchema.parse({ options: [{ title: ' A ', files: ['A/x.pdf'] }], defaults: { capacity: 2 } });
+    expect(m.version).toBe(1);
+    expect(m.options[0]!.title).toBe('A');
+    expect(m.surveyFiles).toEqual([]);
+    expect(importManifestSchema.safeParse({ options: [{ title: 'A', capacity: 0 }] }).success).toBe(false);
+    expect(importManifestSchema.safeParse({ survey: { accessCode: 'secret123' } }).success).toBe(false);
+    expect(importManifestSchema.safeParse({ survey: { closesAt: '2027-01-31' } }).success).toBe(false);
   });
 });

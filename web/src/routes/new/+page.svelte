@@ -1,18 +1,27 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { PublicConfigDto } from '@matwa/shared';
+  import type { AdminSurveyDto, FileVisibility, PublicConfigDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
+  import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
+  import ImportDialog from '$components/ImportDialog.svelte';
   import { downloadText } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
-  import { newSurveyForm, surveyPayload } from '$lib/surveyForm';
+  import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
   import CopyField from '$components/CopyField.svelte';
   import SurveyFields from '$components/SurveyFields.svelte';
 
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
   let f = $state(newSurveyForm());
-  let projects = $state<{ title: string; descriptionMd: string; capacity: number }[]>([{ title: '', descriptionMd: '', capacity: 1 }]);
+  type Row = { title: string; descriptionMd: string; capacity: number; files?: ImportFile[] };
+  let projects = $state<Row[]>([{ title: '', descriptionMd: '', capacity: 1 }]);
+  // Attachments from an import; uploaded right after the survey has been created.
+  let surveyFiles = $state<ImportFile[]>([]);
+  let fileVisibility = $state<FileVisibility>('both');
+  let importOpen = $state(false);
+  let uploadStatus = $state<string | null>(null);
+  let uploadFailed = $state<{ name: string; code: string }[]>([]);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let fieldErrors = $state<string[]>([]);
@@ -46,6 +55,46 @@
   }
 
   const projectCount = $derived(projects.filter((p) => p.title.trim()).length);
+  const pendingFiles = $derived(projects.filter((p) => p.title.trim()).reduce((n, p) => n + (p.files?.length ?? 0), 0) + surveyFiles.length);
+
+  function applyImport(plan: ImportPlan) {
+    const rows: Row[] = includedOptions(plan).map((o) => ({
+      title: o.title.trim(),
+      descriptionMd: o.descriptionMd,
+      capacity: Number(o.capacity) || 1,
+      files: o.files.filter((x) => x.include),
+    }));
+    const filled = projects.filter((p) => p.title.trim() || p.descriptionMd.trim());
+    projects = filled.length && !confirm(t('import.replaceOrAppend')) ? [...filled, ...rows] : rows;
+    surveyFiles = plan.surveyFiles.filter((x) => x.include);
+    fileVisibility = plan.visibility;
+    f = applyManifestSurvey(f, plan.survey);
+    if (!f.title.trim() && plan.surveyTitle) f.title = plan.surveyTitle.slice(0, 200);
+    importOpen = false;
+  }
+
+  /** Logs in with the fresh credentials and uploads the imported attachments. */
+  async function uploadPending(c: { slug: string; adminToken: string; pin: string }, submitted: Row[]) {
+    uploadFailed = [];
+    try {
+      await api.post(`/api/admin/${c.slug}/session`, { token: c.adminToken, pin: c.pin });
+      const s = await api.get<AdminSurveyDto>(`/api/admin/${c.slug}`);
+      const plan: ImportPlan = {
+        source: 'manifest',
+        visibility: fileVisibility,
+        options: submitted.map((p) => ({ ...p, include: true, files: p.files ?? [] })),
+        surveyFiles,
+        warnings: [],
+      };
+      uploadFailed = await uploadPlanFiles(c.slug, plan, s.projects.map((p) => p.id), (done, total) => {
+        uploadStatus = done < total ? t('import.uploading', { done, total }) : t('import.uploadDone', { n: total });
+      });
+      if (uploadFailed.length) uploadStatus = null;
+    } catch (err) {
+      uploadStatus = null;
+      uploadFailed = [{ name: '—', code: (err as ApiError).code ?? 'INTERNAL' }];
+    }
+  }
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -60,9 +109,16 @@
     }
     busy = true;
     try {
-      created = await api.post('/api/surveys', { creationKey, turnstileToken, ...payload, projects: projects.filter((p) => p.title.trim()) });
+      const submitted = projects.filter((p) => p.title.trim());
+      created = await api.post('/api/surveys', {
+        creationKey,
+        turnstileToken,
+        ...payload,
+        projects: submitted.map((p) => ({ title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity })),
+      });
       await tick();
       window.scrollTo({ top: 0 });
+      if (pendingFiles) await uploadPending(created!, submitted);
     } catch (err) {
       const ae = err as ApiError;
       error = tError(ae.code);
@@ -113,6 +169,13 @@
       <h1 class="text-lg font-semibold">{t('create.doneTitle')}</h1>
       <p class="mt-1">{t('create.doneText')}</p>
     </div>
+    {#if uploadStatus}<p class="card text-sm" role="status">{uploadStatus}</p>{/if}
+    {#if uploadFailed.length}
+      <div class="alert-error" role="alert">
+        <p>{t('import.uploadFailed', { n: uploadFailed.length })}</p>
+        <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
+      </div>
+    {/if}
     <div class="grid items-start gap-6 lg:grid-cols-2">
     <div class="card space-y-4">
       <h2 class="font-semibold">{t('create.forYou')}</h2>
@@ -148,8 +211,12 @@
       <div class="card space-y-4">
         <div class="flex items-center justify-between">
           <h2 class="font-semibold">{t('create.projects')}</h2>
-          <span class="text-xs text-neutral-500">{t('create.projectsLater')}</span>
+          <span class="flex items-center gap-2">
+            <span class="text-xs text-neutral-500">{t('create.projectsLater')}</span>
+            {#if config}<button type="button" class="btn-secondary btn-sm" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
+          </span>
         </div>
+        {#if pendingFiles}<p class="hint">{t('import.pendingFiles', { n: pendingFiles })}</p>{/if}
         {#each projects as p, i (i)}
           <div class="rounded border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-950">
             <div class="flex flex-wrap gap-2">
@@ -160,6 +227,7 @@
               </label>
               <button type="button" class="btn-ghost text-red-600 dark:text-red-400" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
             </div>
+            {#if p.files?.length}<p class="mt-1 text-xs text-neutral-500" title={p.files.map((x) => x.path).join('\n')}>📎 {t('projects.files', { n: p.files.length })}</p>{/if}
             <textarea class="input mt-2 font-mono" rows="2" placeholder={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
           </div>
         {/each}
@@ -185,3 +253,5 @@
     </div>
   </form>
 {/if}
+
+{#if config}<ImportDialog bind:open={importOpen} limits={config.limits} onapply={applyImport} />{/if}

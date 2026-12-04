@@ -1,12 +1,17 @@
 <script lang="ts">
-  import type { AdminSurveyDto, ProjectDto } from '@matwa/shared';
+  import type { AdminSurveyDto, ProjectDto, PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, tError } from '$lib/i18n/index.svelte';
+  import { includedOptions, uploadPlanFiles, type ImportPlan } from '$lib/importer';
+  import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
 
-  let { survey, reload }: { survey: AdminSurveyDto; reload: () => Promise<void> } = $props();
+  let { survey, reload, config }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto } = $props();
+  let importOpen = $state(false);
+  let importProgress = $state<string | null>(null);
+  let importFailed = $state<{ name: string; code: string }[]>([]);
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
@@ -45,15 +50,49 @@
     if (!confirm(t('projects.confirmDelete', { title: p.title }))) return;
     run(() => api.del(`/api/admin/${survey.slug}/projects/${p.id}`));
   }
+  async function applyImport(plan: ImportPlan) {
+    importFailed = [];
+    importOpen = false;
+    await act.run(async () => {
+      const opts = includedOptions(plan);
+      const ids: number[] = [];
+      try {
+        for (const [i, o] of opts.entries()) {
+          importProgress = t('import.creating', { done: i, total: opts.length });
+          const r = await api.post<{ id: number }>(`/api/admin/${survey.slug}/projects`, {
+            title: o.title.trim(),
+            descriptionMd: o.descriptionMd,
+            capacity: Number(o.capacity) || 1,
+          });
+          ids.push(r.id);
+        }
+        importFailed = await uploadPlanFiles(survey.slug, plan, ids, (done, total) => (importProgress = t('import.uploading', { done, total })));
+      } finally {
+        importProgress = null;
+        await reload();
+      }
+    });
+  }
+
   const fileCount = (id: number) => survey.files.filter((f) => f.projectId === id).length;
 </script>
 
 <div class="space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.intro')}</p>
-    <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn-secondary" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>
+      <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
+    </div>
   </div>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
+  {#if importProgress}<p class="text-sm" role="status">{importProgress}</p>{/if}
+  {#if importFailed.length}
+    <div class="alert-error" role="alert">
+      <p>{t('import.uploadFailed', { n: importFailed.length })}</p>
+      <ul class="mt-1 list-disc pl-5 text-sm">{#each importFailed as f, i (i)}<li>{f.name}: {tError(f.code)}</li>{/each}</ul>
+    </div>
+  {/if}
   {#if survey.projects.length === 0}
     <div class="card text-center text-sm text-neutral-500">{t('projects.empty')}</div>
   {/if}
@@ -113,3 +152,11 @@
     <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
   {/snippet}
 </Modal>
+
+<ImportDialog
+  bind:open={importOpen}
+  limits={config.limits}
+  existing={{ projects: survey.projects.length, files: survey.counts.files, bytes: survey.counts.fileBytes }}
+  busy={act.busy}
+  onapply={applyImport}
+/>
