@@ -34,7 +34,7 @@
   let preview = $state(false);
   let uploading = $state(false);
   // Images pasted while the editor is open; those the saved text does not use are deleted on close.
-  const images = new ImageSession(untrack(() => survey.slug), () => editing.id);
+  const images = new ImageSession(untrack(() => survey.slug), () => editing.id, true);
   let savedMd: string | null = null;
   let originalMd = '';
 
@@ -75,21 +75,34 @@
     if (uploading) return;
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
     let createdId: number | null = null;
+    let failed: { name: string; code: string }[] = [];
     const ok = await run(async () => {
-      if (editing.id === null) createdId = (await api.post<{ id: number }>(`/api/admin/${survey.slug}/projects`, body)).id;
-      else await api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body);
+      if (editing.id !== null) {
+        await api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body);
+        return;
+      }
+      // Images pasted into a new option are held locally: create the option first, then upload them to it.
+      const id = (await api.post<{ id: number }>(`/api/admin/${survey.slug}/projects`, { ...body, descriptionMd: ImageSession.withoutHeld(body.descriptionMd) })).id;
+      createdId = id;
+      const done = await images.commit(id, body.descriptionMd);
+      failed = done.failed;
+      body.descriptionMd = done.md;
+      if (done.md !== ImageSession.withoutHeld(editing.descriptionMd)) await api.patch(`/api/admin/${survey.slug}/projects/${id}`, { descriptionMd: done.md });
     });
+    if (createdId !== null) {
+      // From here on it is an existing option (also if storing the image links failed).
+      editing.id = createdId;
+      editing.descriptionMd = body.descriptionMd;
+      originalMd = body.descriptionMd;
+    }
     if (!ok) return;
     savedMd = body.descriptionMd;
-    // Images pasted before the option existed were stored without it: hand them over.
-    if (createdId !== null) {
-      await images.assign(createdId, body.descriptionMd);
-      await reload();
+    if (failed.length) {
+      act.error = `${t('markdown.pendingImagesFailed', { n: failed.length })} (${failed.map((x) => `${x.name}: ${tError(x.code)}`).join(', ')})`;
+      return;
     }
-    if (keepOpen && createdId !== null) {
-      editing.id = createdId;
-      attachInput?.click();
-    } else editOpen = false;
+    if (keepOpen && createdId !== null) attachInput?.click();
+    else editOpen = false;
   }
 
   // Quick add: a title and places straight in the list.
@@ -260,6 +273,7 @@
                   <button class="link" onclick={() => openEdit(p)}>{t('common.edit')}</button>
                   {#if p.withdrawn}
                     <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
+                    {#if !p.referenced}<button class="link !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(p)}>{t('common.delete')}</button>{/if}
                   {:else if p.referenced}
                     <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
                   {:else}

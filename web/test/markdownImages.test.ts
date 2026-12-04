@@ -15,6 +15,7 @@ import {
   uuidFromUrl,
   embeddedUuids,
   removeImages,
+  stripFileLinks,
   withoutEmbedded,
 } from '../src/lib/markdownImages';
 import { fitSize, needsCompression, pickSmaller, renameForType } from '../src/lib/imageCompress';
@@ -118,5 +119,11 @@ describe('markdown images', () => {
     const files = [{ uuid: '123e4567-e89b-42d3-a456-426614174000' }, { uuid: 'other' }];
     expect(withoutEmbedded(files, md)).toEqual([{ uuid: 'other' }]);
     expect(withoutEmbedded(files)).toBe(files);
+  });
+  it('strips links to uploaded files from text that leaves the survey', () => {
+    const u = '123e4567-e89b-42d3-a456-426614174000';
+    expect(stripFileLinks(`Intro\n![Plan](/api/files/${u})\nSee [the brief](/api/files/${u}) and ![ext](https://x/y.png).`)).toBe(
+      'Intro\nSee the brief and ![ext](https://x/y.png).',
+    );
   });
 });

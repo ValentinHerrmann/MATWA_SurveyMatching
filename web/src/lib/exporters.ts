@@ -5,6 +5,7 @@
  */
 import type { AdminSurveyDto, AllocationDto, ImportManifest, ProjectDto, SubmissionDto } from '@matwa/shared';
 import type { MessageKey } from './i18n/index.svelte';
+import { stripFileLinks } from './markdownImages';
 
 export type TableFormat = 'csv' | 'tsv';
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -204,20 +205,21 @@ export function allocationText(title: string, lines: AllocationLine[], projects:
 
 /** `options.csv` in the format the project import reads (title;description;capacity). */
 export function optionsCsv(projects: ProjectDto[]): string {
-  const rows = [['title', 'description', 'capacity'], ...projects.filter((p) => !p.withdrawn).map((p) => [p.title, p.descriptionMd, String(p.capacity)])];
+  const rows = [['title', 'description', 'capacity'], ...projects.filter((p) => !p.withdrawn).map((p) => [p.title, stripFileLinks(p.descriptionMd), String(p.capacity)])];
   return toDelimited(rows, 'csv');
 }
 
 /**
  * `survey.json` for the project import: settings and projects, to set up a similar survey. Dates, codes and files are
- * left out on purpose (dates would be in the past, codes are secrets, files are not part of a text export).
+ * left out on purpose (dates would be in the past, codes are secrets, files are not part of a text export);
+ * links to uploaded files in the descriptions are removed too, they only work in this survey.
  */
 export function surveyManifest(survey: AdminSurveyDto): ImportManifest {
   return {
     version: 1,
     survey: {
       title: survey.title,
-      descriptionMd: survey.descriptionMd,
+      descriptionMd: stripFileLinks(survey.descriptionMd),
       minRank: survey.minRank,
       maxRank: survey.maxRank,
       commentEnabled: survey.commentEnabled,
@@ -226,7 +228,7 @@ export function surveyManifest(survey: AdminSurveyDto): ImportManifest {
     },
     options: survey.projects
       .filter((p) => !p.withdrawn)
-      .map((p) => ({ title: p.title, capacity: p.capacity, ...(p.descriptionMd ? { descriptionMd: p.descriptionMd } : {}) })),
+      .map((p) => ({ title: p.title, capacity: p.capacity, ...(stripFileLinks(p.descriptionMd) ? { descriptionMd: stripFileLinks(p.descriptionMd) } : {}) })),
     surveyFiles: [],
   };
 }

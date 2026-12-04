@@ -124,3 +124,13 @@ export function withoutEmbedded<T extends { uuid: string }>(files: T[], ...mds: 
   const used = embeddedUuids(...mds);
   return used.size ? files.filter((f) => !used.has(f.uuid.toLowerCase())) : files;
 }
+
+/**
+ * Removes this app's file links (`/api/files/<uuid>`) from Markdown that leaves the survey (export, import):
+ * they only work inside their own survey. Images are dropped, links keep their text.
+ */
+export function stripFileLinks(md: string): string {
+  return md
+    .replace(/!\[[^\]\n]*\]\(\/api\/files\/[0-9a-f-]{36}\)\n?/gi, '')
+    .replace(/\[([^\]\n]*)\]\(\/api\/files\/[0-9a-f-]{36}\)/gi, '$1');
+}

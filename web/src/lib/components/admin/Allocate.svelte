@@ -68,23 +68,26 @@
     const errors: string[] = [];
     running = true;
     progress = { done: 0, total: list.length };
-    for (const [i, a] of list.entries()) {
-      runState[a] = { status: 'running' };
-      try {
-        const raw = await runAlgorithm(config.matwsUrl, a, inst!.text);
-        const { text, stats } = extractMatching(raw);
-        await saveAllocation('matws', a, text, stats, raw);
-        runState[a] = { status: 'done' };
-      } catch (e) {
-        runState[a] = { status: 'error', message: errorText(e) };
-        errors.push(errorText(e));
+    try {
+      for (const [i, a] of list.entries()) {
+        runState[a] = { status: 'running' };
+        try {
+          const raw = await runAlgorithm(config.matwsUrl, a, inst!.text);
+          const { text, stats } = extractMatching(raw);
+          await saveAllocation('matws', a, text, stats, raw);
+          runState[a] = { status: 'done' };
+        } catch (e) {
+          runState[a] = { status: 'error', message: errorText(e) };
+          errors.push(errorText(e));
+        }
+        progress = { done: i + 1, total: list.length };
       }
-      progress = { done: i + 1, total: list.length };
+      await data.reloadAllocations();
+      fresh = new Set(data.allocations.map((a) => a.id).filter((id) => !before.has(id)));
+    } finally {
+      running = false;
+      progress = null;
     }
-    await data.reloadAllocations();
-    fresh = new Set(data.allocations.map((a) => a.id).filter((id) => !before.has(id)));
-    running = false;
-    progress = null;
     return errors;
   }
 
@@ -119,7 +122,7 @@
       algs = await checkInstance(config.matwsUrl, inst!.text);
       selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
     }, (e) => t('matching.matwsError', { msg: errorText(e) }));
-  const runSelected = () => runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a]));
+  const runSelected = () => advanced.run(() => runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a])));
 
   let showText = $state(false);
   let pasteOpen = $state(false);

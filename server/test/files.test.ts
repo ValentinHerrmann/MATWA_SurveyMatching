@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Client, createSurvey, createTestContext, json, openSurvey, studentClient, type TestCtx } from './helpers';
 import { cleanupExpired, sweepOrphans } from '../src/jobs/maintenance';
-import { sanitizeFilename, servesAsImage } from '../src/routes/files';
+import { etagMatches, sanitizeFilename, servesAsImage } from '../src/routes/files';
 import { rewriteFileLinks } from '../src/rekey';
 
 let ctx: TestCtx;
@@ -124,6 +124,11 @@ describe('download access matrix and headers', () => {
     const again = await student.req('GET', `/api/files/${png.uuid}`, undefined, { 'if-none-match': `"${png.uuid}"` });
     expect(again.status).toBe(304);
     expect(again.headers.get('cache-control')).toBe('private, no-cache');
+    const weak = await student.req('GET', `/api/files/${png.uuid}`, undefined, { 'if-none-match': `"other", W/"${png.uuid}"` });
+    expect(weak.status).toBe(304);
+    expect(etagMatches('*', '"x"')).toBe(true);
+    expect(etagMatches('"a", "b"', '"x"')).toBe(false);
+    expect(etagMatches(undefined, '"x"')).toBe(false);
     const outsider = await new Client(ctx).req('GET', `/api/files/${png.uuid}`, undefined, { 'if-none-match': `"${png.uuid}"` });
     expect(outsider.status).not.toBe(304);
     expect(outsider.status).toBeGreaterThanOrEqual(400);

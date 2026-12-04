@@ -161,8 +161,14 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   await page.getByRole('button', { name: /With description and attachments/ }).click();
   const dialog3 = page.getByRole('dialog');
   await dialog3.getByLabel('Option title').fill('Mit Bild');
+  const filesBeforeNew = await count();
   await sendImage(dialog3.getByLabel('Description (optional, Markdown)'), 'paste', 'Neu.png');
-  await expect(dialog3.getByLabel('Description (optional, Markdown)')).toHaveValue(/Neu\]\(\/api\/files\//);
+  // Held locally until the option exists: nothing is uploaded yet, but the preview shows it.
+  await expect(dialog3.getByLabel('Description (optional, Markdown)')).toHaveValue(/Neu\]\(blob:/);
+  expect(await count()).toBe(filesBeforeNew);
+  await dialog3.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog3.locator('img[src^="blob:"]')).toBeVisible();
+  await dialog3.getByRole('button', { name: 'Edit', exact: true }).click();
   await dialog3.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog3).toBeHidden();
   await expect
@@ -174,6 +180,14 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
     })
     .toBe(true);
   await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: 'Attach file' })).toBeVisible();
+
+  // Closing a dialog while an image is still being shrunk must not leave the next dialog's Save disabled.
+  await page.getByRole('button', { name: /With description and attachments/ }).click();
+  await sendBigPng(page.getByRole('dialog').getByLabel('Description (optional, Markdown)'));
+  await page.getByRole('dialog').getByText('Cancel', { exact: true }).click();
+  await page.getByRole('button', { name: 'Mit Bild', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await page.getByRole('dialog').getByText('Close', { exact: true }).click();
 
   // Settings: an image pasted and then discarded with "Reset" is deleted again.
   await page.getByRole('link', { name: /^Settings/ }).first().click();

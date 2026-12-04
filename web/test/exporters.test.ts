@@ -73,6 +73,8 @@ describe('exporters', () => {
 
   it('exports projects as options.csv and makes file names', () => {
     expect(optionsCsv(projects)).toBe('﻿title;description;capacity\r\nAlpha;;2\r\nBeta;;1\r\n');
+    const img = { ...proj(4, 'Delta'), descriptionMd: 'Hi ![x](/api/files/123e4567-e89b-42d3-a456-426614174000)' };
+    expect(optionsCsv([img])).toContain('Delta;Hi ;2');
     expect(fileStem('Seminar WS 26/27 – Ünïcode!')).toBe('seminar-ws-26-27-unicode');
   });
 });

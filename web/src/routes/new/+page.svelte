@@ -128,6 +128,9 @@
       projects = rows;
       surveyFiles = imported;
     }
+    // Rows that were replaced no longer upload anything.
+    const keep = new Set(['survey', ...projects.map((p) => `p${p.key}`)]);
+    for (const k of Object.keys(imageBusy)) if (!keep.has(k)) delete imageBusy[k];
     f = applyManifestSurvey(f, plan.survey);
     if (!f.title.trim() && plan.surveyTitle) f.title = plan.surveyTitle.slice(0, 200);
     importOpen = false;

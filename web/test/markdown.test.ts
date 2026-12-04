@@ -16,6 +16,11 @@ describe('renderMarkdown', () => {
     expect(html).not.toMatch(/<script|onerror|javascript:|<iframe|style=/i);
   });
 
+  it('keeps blob: images (pasted, not yet uploaded) but still drops other schemes', () => {
+    expect(renderMarkdown('![a](blob:http://localhost/123)')).toContain('src="blob:http://localhost/123"');
+    expect(renderMarkdown('[x](vbscript:msgbox) [y](data:text/html,hi)')).not.toMatch(/vbscript:|data:text/);
+  });
+
   it('opens links in a new tab without referrer', () => {
     const html = renderMarkdown('[site](https://example.com)');
     expect(html).toContain('href="https://example.com"');

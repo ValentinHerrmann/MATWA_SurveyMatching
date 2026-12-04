@@ -53,6 +53,10 @@
   $effect(() => {
     busy = pending > 0;
   });
+  // Closed mid-upload (dialog cancelled, row removed): the caller must not stay "busy" forever.
+  $effect(() => () => {
+    busy = false;
+  });
 
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 

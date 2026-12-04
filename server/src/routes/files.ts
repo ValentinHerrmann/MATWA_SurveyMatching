@@ -269,7 +269,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
       // A uuid's content never changes: after the access check above, a cached copy may be reused.
       headers['ETag'] = `"${row.uuid}"`;
-      if (c.req.header('If-None-Match') === headers['ETag']) {
+      if (etagMatches(c.req.header('If-None-Match'), headers['ETag'])) {
         const { 'Content-Length': _len, ...rest } = headers;
         return c.body(null, 304, rest);
       }
@@ -288,5 +288,14 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     });
     const stream = Readable.toWeb(plain) as unknown as ReadableStream;
     return c.body(stream, 200, headers);
+  });
+}
+
+/** RFC 9110 If-None-Match: a list of (possibly weak) entity tags, or `*`. */
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some((t) => {
+    const tag = t.trim().replace(/^W\//, '');
+    return tag === '*' || tag === etag;
   });
 }

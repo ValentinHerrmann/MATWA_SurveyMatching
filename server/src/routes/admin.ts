@@ -340,7 +340,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       if (listProjectMeta(db, survey.id, true).length === 0) throw invalid('no_projects');
       if (survey.closes_at !== null && survey.closes_at <= now) throw invalid('deadline_passed');
     } else {
-      if (survey.status !== 'open') throw invalid('not_open');
+      // A survey that never ran can be closed too (e.g. answers collected on paper and imported).
+      if (survey.status !== 'open' && survey.status !== 'draft') throw invalid('not_open');
     }
     db.prepare('UPDATE surveys SET status = ?, rev = rev + 1, updated_at = ? WHERE id = ?').run(to, now, survey.id);
     return c.json(dto(view));
