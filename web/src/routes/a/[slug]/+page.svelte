@@ -150,7 +150,7 @@
       {#if tab === 'overview'}
         <Overview {survey} {reload} goto={selectTab} />
       {:else if tab === 'projects'}
-        <Projects {survey} {reload} />
+        <Projects {survey} {reload} config={config!} />
       {:else if tab === 'files'}
         <Files {survey} {reload} config={config!} />
       {:else if tab === 'submissions'}

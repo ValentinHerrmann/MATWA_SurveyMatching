@@ -13,6 +13,7 @@
   "dependencies": {
     "@matwa/shared": "workspace:*",
     "dompurify": "3.5.1",
+    "fflate": "0.8.2",
     "marked": "15.0.12",
     "svelte-dnd-action": "0.9.81"
   },

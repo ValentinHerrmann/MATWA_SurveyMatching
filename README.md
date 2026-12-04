@@ -28,6 +28,39 @@ No more hand-converting priorities into MATWA's number format.
 - **Safe upgrades:** schema migrations run automatically, behind a verified backup, in a single
   transaction. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 
+## Importing projects
+
+Projects can be edited one by one in the web UI, or imported in bulk. Use **"Import from ZIP / file"**
+on the *New survey* page or in the dashboard's *Projects* tab. The file is read **in the browser**.
+You can review everything in a preview (titles, places, which files to include) before anything is
+created. Projects and attachments then go through the normal API, so all limits and file checks apply.
+
+| Input | Result |
+|---|---|
+| **Moodle** folder download (ZIP with one subfolder per project) | One project per subfolder. All files in the subfolder, at any depth, become attachments. A `description.md` (or `README.md`) in the subfolder becomes the description. Files at the top level are attached to the whole survey. A single wrapper folder is unwrapped and its name suggests the survey title. |
+| **Artemis** export (ZIP with plain files) | One project per file. The title is derived from the file name: the shared prefix and the trailing submission id are removed, so `Abgabe_Lastenheft-nilssamuel-12153513.pdf` becomes `nilssamuel`. |
+| `survey.json` | Survey settings and projects. Can be uploaded alone or placed at the root of a ZIP; its `files` entries are paths inside the ZIP, and a folder path attaches every file below it. |
+| `options.csv` | Columns `title;description;capacity;files`. `,` also works as the separator, `files` are separated by `\|`, and German headers work too. Can be uploaded alone or placed at the root of a ZIP. |
+
+For ZIPs without a config file, the dialog shows the detected layout (one project per folder or
+one project per file) and lets you switch it. CSV files may be UTF-8 or Windows-1252 (Excel's
+default in German locales). Templates for both config files can be downloaded in the import dialog. Access and results codes
+are never imported; they are always generated.
+
+```json
+{
+  "version": 1,
+  "survey": { "title": "Seminar topics", "minRank": 1, "maxRank": 3, "closesAt": "2027-01-31T23:59",
+              "expiryDate": "2027-06-30", "timezone": "Europe/Berlin", "resultsMode": "code" },
+  "defaults": { "capacity": 2, "visibility": "both" },
+  "options": [
+    { "title": "Topic A", "descriptionMd": "Short **Markdown**.", "capacity": 3, "files": ["Topic A/brief.pdf"] },
+    { "title": "Topic B", "files": ["Topic B/"] }
+  ],
+  "surveyFiles": [{ "path": "overview.pdf", "visibility": "survey_page" }]
+}
+```
+
 ## How the matching works
 
 The app encodes all submissions as an SPA (Student-Project Allocation) instance:

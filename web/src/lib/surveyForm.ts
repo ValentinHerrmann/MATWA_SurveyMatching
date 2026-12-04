@@ -1,4 +1,4 @@
-import { DAY_MS, epochToZonedLocal, zonedLocalToEpoch, type AdminSurveyDto, type ResultsMode } from '@matwa/shared';
+import { DAY_MS, epochToZonedLocal, isValidTimezone, zonedLocalToEpoch, type AdminSurveyDto, type ImportManifest, type ResultsMode } from '@matwa/shared';
 import { localTz } from './format';
 
 /** Editable survey settings, shared by the "New survey" page and the Settings tab. */
@@ -71,4 +71,23 @@ export function surveyPayload(f: SurveyForm) {
     resultsMode: f.resultsMode,
     resultsCode: f.resultsMode === 'code' ? f.resultsCode.trim() : null,
   };
+}
+
+/** Merges the survey fields of an import manifest into the form (codes are never imported). */
+export function applyManifestSurvey(f: SurveyForm, s: NonNullable<ImportManifest['survey']> | undefined): SurveyForm {
+  if (!s) return f;
+  const out = { ...f };
+  if (s.title) out.title = s.title;
+  if (s.descriptionMd !== undefined) out.descriptionMd = s.descriptionMd;
+  if (s.minRank !== undefined) out.minRank = s.minRank;
+  if (s.maxRank !== undefined) out.maxRank = s.maxRank;
+  if (s.commentEnabled !== undefined) out.commentEnabled = s.commentEnabled;
+  if (s.timezone && isValidTimezone(s.timezone)) out.timezone = s.timezone;
+  if (s.closesAt) out.deadline = s.closesAt;
+  if (s.expiryDate) {
+    const max = maxExpiryDate(out.timezone);
+    out.expiryDate = s.expiryDate > max ? max : s.expiryDate;
+  }
+  if (s.resultsMode) out.resultsMode = s.resultsMode;
+  return out;
 }
