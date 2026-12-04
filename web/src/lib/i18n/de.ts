@@ -555,6 +555,7 @@ export const de = {
   'alloc.progress': 'Variante {done} von {total} fertig',
   'alloc.needAnswers': 'Dafür braucht es mindestens eine Antwort.',
   'alloc.needOptions': 'Dafür braucht es mindestens eine Wahlmöglichkeit.',
+  'alloc.noMethod': 'Für diese Daten passt keines der Verteilungsverfahren. Prüfen Sie Plätze und Antworten oder nutzen Sie „Erweitert“.',
   'alloc.calcError': 'Die Berechnung hat nicht geklappt ({msg}). Versuche es in ein paar Minuten noch einmal.',
   'alloc.resultsTitle': 'Ergebnisse',
   'alloc.resultsHint': 'Das empfohlene Ergebnis ist markiert. Sieh dir die Liste an und veröffentliche es.',

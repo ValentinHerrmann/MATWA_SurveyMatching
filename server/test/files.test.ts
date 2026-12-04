@@ -117,8 +117,16 @@ describe('download access matrix and headers', () => {
     expect(r.headers.get('content-disposition')).toMatch(/^inline;/);
     expect(r.headers.get('content-security-policy')).toContain('sandbox');
     expect(r.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(r.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+    expect(r.headers.get('cache-control')).toBe('private, no-cache');
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(PNG);
+    expect(r.headers.get('etag')).toBe(`"${png.uuid}"`);
+    // Revalidation: the access check still runs, an unchanged image answers 304.
+    const again = await student.req('GET', `/api/files/${png.uuid}`, undefined, { 'if-none-match': `"${png.uuid}"` });
+    expect(again.status).toBe(304);
+    expect(again.headers.get('cache-control')).toBe('private, no-cache');
+    const outsider = await new Client(ctx).req('GET', `/api/files/${png.uuid}`, undefined, { 'if-none-match': `"${png.uuid}"` });
+    expect(outsider.status).not.toBe(304);
+    expect(outsider.status).toBeGreaterThanOrEqual(400);
     expect((await student.get(`/api/files/${png.uuid}?download=1`)).headers.get('content-disposition')).toMatch(/^attachment;/);
     expect((await student.get(`/api/files/${webp.uuid}`)).headers.get('content-type')).toBe('image/webp');
     for (const f of [svg, fake]) {

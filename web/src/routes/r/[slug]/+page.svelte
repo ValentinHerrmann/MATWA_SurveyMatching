@@ -8,6 +8,7 @@
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
+  import { withoutEmbedded } from '$lib/markdownImages';
   import Markdown from '$components/Markdown.svelte';
 
   type RFile = { uuid: string; filename: string; size: number; mime: string; kind: FileKind; missing: boolean };
@@ -23,6 +24,8 @@
   const slug = $derived(page.params.slug ?? '');
   let meta = $state<ResultsInfoDto | null>(null);
   let results = $state<Results | null>(null);
+  // Images embedded in the descriptions are shown there, not again as downloads.
+  const generalFiles = $derived(results ? withoutEmbedded(results.files, results.descriptionMd, ...results.projects.map((p) => p.descriptionMd)) : []);
   let notFound = $state(false);
   let unlockError = $state<string | null>(null);
   let query = $state('');
@@ -121,10 +124,10 @@
       {/if}
     </div>
 
-    {#if results.files.length}
+    {#if generalFiles.length}
       <section class="card space-y-3">
         <h2 class="font-semibold">{t('results.files')}</h2>
-        <FileList files={results.files} />
+        <FileList files={generalFiles} />
       </section>
     {/if}
 
@@ -147,7 +150,7 @@
           {#if p.descriptionMd}
             <details class="text-sm"><summary class="cursor-pointer text-neutral-500">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
           {/if}
-          <FileList files={p.files} />
+          <FileList files={withoutEmbedded(p.files, p.descriptionMd)} />
         </article>
       {/each}
     </section>

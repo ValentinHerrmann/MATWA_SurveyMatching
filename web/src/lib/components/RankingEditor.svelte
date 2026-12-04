@@ -5,6 +5,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import Markdown from './Markdown.svelte';
   import FileList from './FileList.svelte';
+  import { withoutEmbedded } from '$lib/markdownImages';
 
   interface Project {
     id: number;
@@ -161,7 +162,7 @@
             <div class="space-y-3 border-t border-neutral-200 px-3 py-3 dark:border-neutral-700">
               {#if p.capacity}<p class="text-xs text-neutral-500">{t('rank.places', { n: p.capacity })}</p>{/if}
               {#if p.descriptionMd}<Markdown source={p.descriptionMd} />{/if}
-              {#if p.files?.length}<FileList files={p.files} />{/if}
+              {#if withoutEmbedded(p.files ?? [], p.descriptionMd).length}<FileList files={withoutEmbedded(p.files ?? [], p.descriptionMd)} />{/if}
             </div>
           {/if}
         </li>

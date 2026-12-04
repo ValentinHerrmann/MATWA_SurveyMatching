@@ -8,6 +8,7 @@
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
+  import { withoutEmbedded } from '$lib/markdownImages';
   import Markdown from '$components/Markdown.svelte';
   import Modal from '$components/Modal.svelte';
   import RankingEditor from '$components/RankingEditor.svelte';
@@ -16,6 +17,8 @@
   const slug = $derived(page.params.slug ?? '');
   let info = $state<(StudentSurveyInfoDto & { unlocked: boolean }) | null>(null);
   let survey = $state<StudentSurveyDto | null>(null);
+  // Images embedded in the descriptions are shown there, not again as downloads.
+  const surveyFiles = $derived(survey ? withoutEmbedded(survey.files, survey.descriptionMd, ...survey.projects.map((p) => p.descriptionMd)) : []);
   let notFound = $state(false);
   let busy = $state(false);
   let name = $state('');
@@ -153,10 +156,10 @@
       {/if}
     </header>
 
-    {#if survey.descriptionMd || survey.files.length}
+    {#if survey.descriptionMd || surveyFiles.length}
       <section class="grid items-start gap-6 xl:grid-cols-[minmax(0,210mm)_minmax(0,1fr)]">
         {#if survey.descriptionMd}<Markdown source={survey.descriptionMd} />{/if}
-        {#if survey.files.length}<div class="card"><FileList files={survey.files} /></div>{/if}
+        {#if surveyFiles.length}<div class="card"><FileList files={surveyFiles} /></div>{/if}
       </section>
     {/if}
 

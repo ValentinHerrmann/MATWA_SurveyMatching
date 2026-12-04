@@ -13,14 +13,20 @@
   import InfoTip from '$components/InfoTip.svelte';
   import SurveyFields from '$components/SurveyFields.svelte';
   import MarkdownTextarea from '$components/MarkdownTextarea.svelte';
-  import { blobUrls, replaceUrls } from '$lib/markdownImages';
+  import { blobUrls, removeImages, replaceUrls } from '$lib/markdownImages';
   import { fileHash } from '$lib/imageCompress';
 
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
   let f = $state(newSurveyForm());
-  type Row = { title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; showDescription?: boolean };
-  const emptyRow = (): Row => ({ title: '', descriptionMd: '', capacity: 1 });
+  type Row = { key: number; title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; showDescription?: boolean };
+  // Stable row keys: removing a row must not shift another row's text field (and its running image uploads).
+  let nextKey = 0;
+  const emptyRow = (): Row => ({ key: nextKey++, title: '', descriptionMd: '', capacity: 1 });
+  function removeRow(i: number) {
+    const [row] = projects.splice(i, 1);
+    if (row) delete imageBusy[`p${row.key}`];
+  }
   /** Three empty rows to start with: the options are the heart of the survey and should be obvious. */
   let projects = $state<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
   let attachInput: HTMLInputElement | undefined = $state();
@@ -106,6 +112,7 @@
     // Each file keeps the visibility of its own import, also when several imports are appended.
     const withVisibility = (x: ImportFile): ImportFile => ({ ...x, visibility: x.visibility ?? plan.visibility });
     const rows: Row[] = includedOptions(plan).map((o) => ({
+      key: nextKey++,
       showDescription: !!o.descriptionMd,
       title: o.title.trim(),
       descriptionMd: o.descriptionMd,
@@ -179,13 +186,13 @@
         }
       }
       uploadStatus = null;
-      if (!map.size) return;
-      const survey = replaceUrls(f.descriptionMd, map);
-      if (survey !== f.descriptionMd) await api.patch(`/api/admin/${c.slug}`, { rev: s.rev, descriptionMd: survey });
+      // The survey was created without the held images; put back the ones that uploaded (failed ones stay out).
+      const survey = withUploaded(f.descriptionMd, map);
+      if (survey !== withoutHeld(f.descriptionMd)) await api.patch(`/api/admin/${c.slug}`, { rev: s.rev, descriptionMd: survey });
       for (const [i, p] of submitted.entries()) {
-        const md = replaceUrls(p.descriptionMd, map);
+        const md = withUploaded(p.descriptionMd, map);
         const id = s.projects[i]?.id;
-        if (md !== p.descriptionMd && id !== undefined) await api.patch(`/api/admin/${c.slug}/projects/${id}`, { descriptionMd: md });
+        if (md !== withoutHeld(p.descriptionMd) && id !== undefined) await api.patch(`/api/admin/${c.slug}/projects/${id}`, { descriptionMd: md });
       }
     } catch (err) {
       uploadStatus = null;
@@ -194,6 +201,11 @@
       releaseHeldImages();
     }
   }
+
+  /** The text without the locally held images: what is stored when the survey is created. */
+  const withoutHeld = (md: string) => removeImages(md, blobUrls(md));
+  /** The text with the uploaded images linked; images that could not be uploaded are left out. */
+  const withUploaded = (md: string, uploaded: Map<string, string>) => withoutHeld(replaceUrls(md, uploaded));
 
   function releaseHeldImages() {
     for (const url of heldImages.keys()) URL.revokeObjectURL(url);
@@ -233,7 +245,9 @@
         creationKey,
         turnstileToken,
         ...payload,
-        projects: submitted.map((p) => ({ title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity })),
+        // Images pasted before the survey existed are added once they are uploaded (see uploadHeldImages).
+        descriptionMd: withoutHeld(payload.descriptionMd),
+        projects: submitted.map((p) => ({ title: p.title, descriptionMd: withoutHeld(p.descriptionMd), capacity: p.capacity })),
       });
       await tick();
       window.scrollTo({ top: 0 });
@@ -351,7 +365,7 @@
         </div>
         <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></p>
         <ol class="sheet rows">
-          {#each projects as p, i (i)}
+          {#each projects as p, i (p.key)}
             <li class="px-3 py-3 sm:px-4">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span class="w-6 text-right font-serif text-lg font-semibold text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
@@ -366,7 +380,7 @@
                   {t('field.capacity')}
                   <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
                 </label>
-                <button type="button" class="btn-ghost btn-sm text-neutral-400 hover:text-red-700" onclick={() => projects.splice(i, 1)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
+                <button type="button" class="btn-ghost btn-sm text-neutral-400 hover:text-red-700" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
               </div>
               <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 pl-9">
                 {#if !p.showDescription}
@@ -383,7 +397,7 @@
                   ariaLabel={t('field.projectDescription')}
                   bind:value={p.descriptionMd}
                   upload={holdImage}
-                  bind:busy={imageBusy[`p${i}`]}
+                  bind:busy={imageBusy[`p${p.key}`]}
                 />
               {/if}
               {#if p.files?.length}
