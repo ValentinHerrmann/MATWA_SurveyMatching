@@ -413,3 +413,61 @@ describe('survey lifecycle', () => {
     expect(ctx.deps.config.publicOrigin).toBe(ORIGIN);
   });
 });
+
+describe('bulk submission import', () => {
+  async function setup(env?: Record<string, string>) {
+    if (env) {
+      ctx.close();
+      ctx = createTestContext({ env });
+    }
+    const { admin, slug } = await createSurvey(ctx);
+    const st = await adminState(admin, slug);
+    const [a, b, g] = st.projects.map((p: { id: number }) => p.id) as [number, number, number];
+    return { admin, slug, a, b, g };
+  }
+
+  it('creates submissions, skips duplicates and existing names, or overwrites them', async () => {
+    const { admin, slug, a, b, g } = await setup();
+    const res = await admin.post(`/api/admin/${slug}/submissions/bulk`, {
+      items: [
+        { name: 'Anna A', ranking: [a, b], comment: 'c1' },
+        { name: 'Ben B', ranking: [b, g] },
+        { name: '  anna   a ', ranking: [g] },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ created: 2, updated: 0, skipped: [{ index: 2, code: 'DUPLICATE' }] });
+    let subs = await json(await admin.get(`/api/admin/${slug}/submissions`));
+    expect(subs.map((s: { name: string }) => s.name).sort()).toEqual(['Anna A', 'Ben B']);
+    expect(subs.every((s: { source: string; locked: boolean }) => s.source === 'admin' && s.locked)).toBe(true);
+
+    const skip = await json(await admin.post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'ben b', ranking: [a] }, { name: 'Cara', ranking: [a] }] }));
+    expect(skip).toEqual({ created: 1, updated: 0, skipped: [{ index: 0, code: 'NAME_TAKEN' }] });
+
+    const over = await json(
+      await admin.post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'Ben B', ranking: [g, a, b] }], onConflict: 'overwrite' }),
+    );
+    expect(over).toEqual({ created: 0, updated: 1, skipped: [] });
+    subs = await json(await admin.get(`/api/admin/${slug}/submissions`));
+    expect(subs.find((s: { name: string }) => s.name === 'Ben B').ranking).toEqual([g, a, b]);
+    expect((await adminState(admin, slug)).counts.submissions).toBe(3);
+  });
+
+  it('rejects unknown projects atomically and enforces the quota', async () => {
+    const { admin, slug, a } = await setup({ MAX_SUBMISSIONS: '2' });
+    const bad = await admin.post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'X', ranking: [a] }, { name: 'Y', ranking: [99999] }] });
+    expect(bad.status).toBe(422);
+    expect((await json(await admin.get(`/api/admin/${slug}/submissions`))).length).toBe(0);
+    const quota = await admin.post(`/api/admin/${slug}/submissions/bulk`, {
+      items: [{ name: 'X', ranking: [a] }, { name: 'Y', ranking: [a] }, { name: 'Z', ranking: [a] }],
+    });
+    expect(quota.status).toBe(429);
+    expect((await json(await admin.get(`/api/admin/${slug}/submissions`))).length).toBe(0);
+  });
+
+  it('requires an admin session', async () => {
+    const { slug, a } = await setup();
+    const res = await new Client(ctx).post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'X', ranking: [a] }] });
+    expect(res.status).toBe(401);
+  });
+});

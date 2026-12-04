@@ -178,6 +178,22 @@ export const adminSubmissionCreateSchema = z.object({
   ranking,
   comment,
 });
+/** Bulk import of submissions (e.g. from a CSV); `onConflict` decides what happens to names that already exist. */
+export const MAX_BULK_SUBMISSIONS = 5000;
+export const adminSubmissionBulkSchema = z.object({
+  items: z
+    .array(z.object({ name: nameSchema, ranking, comment }))
+    .min(1)
+    .max(MAX_BULK_SUBMISSIONS),
+  onConflict: z.enum(['skip', 'overwrite']).default('skip'),
+});
+export type AdminSubmissionBulkInput = z.infer<typeof adminSubmissionBulkSchema>;
+export interface BulkSubmissionResultDto {
+  created: number;
+  updated: number;
+  /** 0-based index into `items` with the reason the item was not written. */
+  skipped: { index: number; code: 'NAME_TAKEN' | 'DUPLICATE' }[];
+}
 export const adminSubmissionPatchSchema = z
   .object({
     name: nameSchema.optional(),
