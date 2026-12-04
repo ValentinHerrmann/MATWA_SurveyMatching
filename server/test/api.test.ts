@@ -25,6 +25,7 @@ describe('health & config', () => {
     const res = await new Client(ctx).get('/api/health');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('content-security-policy')).toContain("connect-src 'self' https://matws.optimalmatching.com");
+    expect(res.headers.get('content-security-policy')).toContain("img-src 'self' data: blob: https:");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 });

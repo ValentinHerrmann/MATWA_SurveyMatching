@@ -93,7 +93,8 @@ Before running it, create `.env` from `.env.example` and the `data/` directory o
   the access code or rotating credentials ends existing sessions.
 - **CSRF:** all mutating requests must carry `Origin: PUBLIC_ORIGIN`.
 - **Content Security Policy:** strict, with no inline scripts except the hashed bootstrap.
-- **Markdown:** sanitized with DOMPurify.
+- **Markdown:** sanitized with DOMPurify. Images may come from any `https:` host (CSP `img-src`); each
+  viewer's browser then contacts that host (no referrer is sent).
 - **Uploaded files:** only real PDFs are displayed inline. Every other file is a sandboxed download,
   and Markdown is fetched as text and sanitized.
 - **IP addresses:** stored only as an HMAC (used for quotas).
