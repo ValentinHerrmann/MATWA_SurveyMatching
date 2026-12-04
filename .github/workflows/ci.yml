@@ -15,11 +15,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch (it initialises a
+      # SHA-1 repository). Check out manually with a SHA-256 repository instead.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+          BASE: ${{ github.base_ref || 'main' }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags origin "+${REF}:refs/ci/head" "+refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+          git checkout -q --detach refs/ci/head
+          git log --oneline -1
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -45,22 +56,19 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth 1 origin "+${REF}:refs/ci/head"
+          git checkout -q --detach refs/ci/head
       - name: Build image
         run: docker build --build-arg APP_VERSION=ci -t matwa-survey:ci .
-      - name: Smoke test (migrate, health, graceful stop)
-        run: |
-          mkdir -p data && sudo chown 1000:1000 data
-          docker run -d --name app -p 127.0.0.1:3000:3000 -v "$PWD/data:/data" \
-            -e PUBLIC_ORIGIN=http://localhost:3000 -e CREATION_KEY=ci-creation-key-123 -e COOKIE_SECURE=false \
-            matwa-survey:ci
-          for i in $(seq 1 30); do curl -fs localhost:3000/api/health && break; sleep 1; done
-          curl -fs localhost:3000/api/health
-          curl -fs localhost:3000/ | grep -q '<html'
-          test "$(docker inspect -f '{{.Config.User}}' app)" = "node"
-          docker stop -t 30 app
-          docker logs app | grep -q shutdown.done
-          test ! -s data/app.db-wal
-          docker image ls matwa-survey:ci
+      - name: Smoke test (migrate, health, non-root, graceful stop)
+        run: scripts/smoke-test-image.sh matwa-survey:ci ci
