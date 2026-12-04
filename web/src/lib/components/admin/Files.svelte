@@ -79,9 +79,9 @@
   }
 </script>
 
-<div class="space-y-6">
-  <section class="card space-y-4">
-    <h2 class="font-semibold">{t('files.upload')}</h2>
+<div class="space-y-8">
+  <section class="space-y-4">
+    <div class="section-head"><h2 class="section-title">{t('files.upload')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('files.intro')}</p>
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
@@ -126,9 +126,9 @@
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
   {#if survey.files.length === 0}
-    <div class="card text-center text-sm text-neutral-500">{t('files.empty')}</div>
+    <p class="text-neutral-500">{t('files.empty')}</p>
   {:else}
-    <div class="card overflow-x-auto !p-0">
+    <div class="sheet overflow-x-auto">
       <table class="w-full text-left text-sm">
         <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
           <tr>

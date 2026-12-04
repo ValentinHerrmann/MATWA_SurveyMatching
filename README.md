@@ -116,18 +116,27 @@ server. Student numbers are a seeded random permutation, which acts as a fair lo
 algorithm has to break ties. The lecturer ranks students in that lottery order. MATWA's *Stable*
 algorithms reject a bracketed tie, and the *1-sided* algorithms ignore lecturer preferences anyway.
 
-In the **Matching** tab:
+The dashboard leads the teacher through four numbered steps: **1 Options**, **2 Collect answers**,
+**3 Allocate**, **4 Publish** (plus Files and Settings).
 
-1. **Build instance.** You can also copy or download it, together with a legend of the numbers.
-2. **Check instance.** Pick the algorithms to run, e.g. Greedy, Generous, Cost-optimal, Stable. Each
-   run is saved as an allocation, and the rank profiles are compared side by side.
-3. **Adjust** an allocation by hand if needed. This creates a new allocation; the original is kept.
-4. **Publish.** Close the survey first. The results page shows a frozen snapshot; later edits only
-   appear after you publish again.
+In step **3 Allocate**:
+
+1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
+   This works while the survey is still open (an interim allocation). Each run is saved as a result;
+   the best one (fewest people without a place, then most first choices, …) is marked *Recommended*.
+2. When answers are added or changed afterwards, earlier results are kept but marked **Outdated**,
+   with the number of new or changed answers.
+3. **View list** shows a result by option (who is in each option) or by person. **Adjust** changes it
+   by hand; this creates a new result and keeps the original.
+4. **Publish** (or **Close survey and publish** while it is open). The results page shows a frozen
+   snapshot; later edits only appear after you publish again.
+
+The step-by-step MATWA tools (build/copy/download the instance and its legend, pick algorithms, paste a
+result) are under **Advanced: MATWA tools** on the same page.
 
 > The MATWA web service (`matws.optimalmatching.com`) is not an officially documented public API,
 > and it occasionally returns 502 errors. The app retries automatically. If MATWA is unreachable,
-> use **Copy for MATWA** and run the instance on matwa.optimalmatching.com yourself, then paste the
+> use **Copy for MATWA** (under *Advanced*) and run the instance on matwa.optimalmatching.com yourself, then paste the
 > "Matching" output via **Paste result manually**.
 
 ## Deployment (Cloudflare → Caddy → Docker)

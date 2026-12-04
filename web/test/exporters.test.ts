@@ -52,7 +52,7 @@ describe('exporters', () => {
       ['Beta', [1, 1, 0], 2],
       ['Gamma', [0, 0, 1], 1],
     ]);
-    expect(demandTable(d, t, 2)[0]).toEqual(['Projekt', 'Plätze', '1. Wahl', '2. Wahl', t('demand.any')]);
+    expect(demandTable(d, t, 2)[0]).toEqual(['Wahlmöglichkeit', 'Plätze', '1. Wahl', '2. Wahl', t('demand.any')]);
   });
 
   it('exports allocations per person, per project and as text', () => {

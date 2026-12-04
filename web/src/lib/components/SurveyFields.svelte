@@ -19,8 +19,8 @@
   const tzList = timezones();
 </script>
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.basics')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.basics')}</h2></div>
   <div>
     <label class="label" for="sf-title">{t('field.title')}</label>
     <input id="sf-title" class="input" bind:value={f.title} required maxlength="200" aria-invalid={invalid('title')} />
@@ -41,8 +41,8 @@
 
 {@render afterBasics?.()}
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.rules')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.rules')}</h2></div>
   <div class="grid gap-4 sm:grid-cols-2">
     <div>
       <label class="label" for="sf-min">{t('field.minRank')}</label>
@@ -78,14 +78,14 @@
   </div>
 </section>
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.access')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.access')}</h2></div>
   {@render codeField('accessCode', t('field.accessCode'), mode === 'create' ? t('field.accessCodeHint') : t('settings.codeChangeHint'))}
   <fieldset>
     <legend class="label">{t('field.resultsMode')}</legend>
     <div class="grid gap-2 sm:grid-cols-3">
       {#each ['code', 'public', 'private'] as const as m (m)}
-        <label class="flex cursor-pointer items-start gap-2 rounded border p-3 text-sm {f.resultsMode === m ? 'border-brand-700 dark:border-brand-400 bg-brand-50 dark:bg-brand-950/40' : 'border-neutral-200 dark:border-neutral-800'}">
+        <label class="flex cursor-pointer items-start gap-2 rounded border bg-white p-3 text-sm dark:bg-neutral-900 {f.resultsMode === m ? 'border-brand-700 dark:border-brand-400' : 'border-neutral-200 dark:border-neutral-800'}">
           <input type="radio" name="sf-rm" value={m} bind:group={f.resultsMode} class="mt-0.5" />
           <span><span class="font-medium">{t(`resultsMode.${m}`)}</span><br /><span class="text-xs text-neutral-500">{t(`resultsMode.${m}.hint`)}</span></span>
         </label>

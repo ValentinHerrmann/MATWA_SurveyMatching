@@ -5,7 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
-  import { downloadText } from '$lib/format';
+  import { downloadText, formatBytes } from '$lib/format';
   import { adminLink as buildAdminLink } from '$lib/links';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
@@ -15,8 +15,36 @@
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
   let f = $state(newSurveyForm());
-  type Row = { title: string; descriptionMd: string; capacity: number; files?: ImportFile[] };
-  let projects = $state<Row[]>([{ title: '', descriptionMd: '', capacity: 1 }]);
+  type Row = { title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; showDescription?: boolean };
+  const emptyRow = (): Row => ({ title: '', descriptionMd: '', capacity: 1 });
+  /** Three empty rows to start with: the options are the heart of the survey and should be obvious. */
+  let projects = $state<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
+  let attachInput: HTMLInputElement | undefined = $state();
+  let attachRow = $state(0);
+  let attachWarning = $state<string | null>(null);
+
+  function pickAttachments(i: number) {
+    attachRow = i;
+    attachInput?.click();
+  }
+  /** Files picked for an option are kept in the browser and uploaded right after the survey has been created. */
+  async function onAttach(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const row = projects[attachRow];
+    attachWarning = null;
+    if (!row) return;
+    const tooLarge: string[] = [];
+    for (const file of Array.from(input.files ?? [])) {
+      if (config && file.size > config.limits.fileMaxBytes) {
+        tooLarge.push(file.name);
+        continue;
+      }
+      const data = new Uint8Array(await file.arrayBuffer());
+      row.files = [...(row.files ?? []), { path: file.name, name: file.name, data, include: true }];
+    }
+    if (tooLarge.length && config) attachWarning = `${tooLarge.join(', ')}: ${t('files.tooLarge', { size: formatBytes(config.limits.fileMaxBytes) })}`;
+    input.value = '';
+  }
   // Attachments from an import; uploaded right after the survey has been created.
   let surveyFiles = $state<ImportFile[]>([]);
   let importOpen = $state(false);
@@ -66,6 +94,7 @@
     // Each file keeps the visibility of its own import, also when several imports are appended.
     const withVisibility = (x: ImportFile): ImportFile => ({ ...x, visibility: x.visibility ?? plan.visibility });
     const rows: Row[] = includedOptions(plan).map((o) => ({
+      showDescription: !!o.descriptionMd,
       title: o.title.trim(),
       descriptionMd: o.descriptionMd,
       capacity: Number(o.capacity) || 1,
@@ -177,95 +206,131 @@
 <svelte:head><title>{t('create.title')} · {t('app.name')}</title></svelte:head>
 
 {#if created}
-  <div class="space-y-6">
-    <div class="alert-success">
-      <h1 class="text-lg font-semibold">{t('create.doneTitle')}</h1>
-      <p class="mt-1">{t('create.doneText')}</p>
+  <div class="mx-auto max-w-3xl space-y-8">
+    <div>
+      <h1 class="text-3xl font-semibold text-neutral-900 dark:text-white">{t('create.doneTitle')}</h1>
+      <p class="mt-1 text-neutral-700 dark:text-neutral-300">{t('create.doneText')}</p>
     </div>
-    {#if uploadStatus}<p class="card text-sm" role="status">{uploadStatus}</p>{/if}
+    {#if uploadStatus}<p class="text-sm" role="status">{uploadStatus}</p>{/if}
     {#if uploadFailed.length}
       <div class="alert-error" role="alert">
         <p>{t('import.uploadFailed', { n: uploadFailed.length })}</p>
         <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
       </div>
     {/if}
-    <div class="grid items-start gap-6 lg:grid-cols-2">
-    <div class="card space-y-4">
-      <h2 class="font-semibold">{t('create.forYou')}</h2>
-      <CopyField label={t('create.adminLink')} value={adminLink} secret hint={t('create.adminLinkHint')} />
-      <CopyField label={t('create.pin')} value={created.pin} secret />
+    <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-5 sm:p-6 dark:bg-neutral-900">
+      <h2 class="section-title">{t('create.forYou')}</h2>
+      <p class="text-neutral-800 dark:text-neutral-200">{t('create.saveWarning')}</p>
+      <button class="btn-primary btn-lg" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
       <CopyField label={t('create.adminLinkWithPin')} value={adminLinkWithPin} secret hint={t('create.adminLinkWithPinHint')} />
-      <p class="alert-warn">{t('create.saveWarning')}</p>
-      <button class="btn-secondary" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
+      <details class="text-sm">
+        <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('create.separately')}</summary>
+        <div class="mt-3 space-y-4">
+          <CopyField label={t('create.adminLink')} value={adminLink} secret hint={t('create.adminLinkHint')} />
+          <CopyField label={t('create.pin')} value={created.pin} secret />
+        </div>
+      </details>
+    </section>
+    <section class="space-y-3">
+      <div class="section-head"><h2 class="section-title">{t('create.forStudents')}</h2></div>
+      <p class="text-neutral-700 dark:text-neutral-300">{t('create.forStudentsHint')}</p>
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <CopyField label={t('create.studentLink')} value={studentLink} />
+        <CopyField label={t('field.accessCode')} value={f.accessCode} />
+        <CopyField label={t('create.resultsLink')} value={resultsLink} />
+        {#if f.resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={f.resultsCode} />{/if}
+      </div>
+    </section>
+    <div class="space-y-3 border-t border-neutral-300 pt-6 dark:border-neutral-700">
+      <label class="flex items-center gap-2">
+        <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
+        {t('create.confirmSaved')}
+      </label>
+      <button class="btn-primary btn-lg" disabled={!saved} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')} →</button>
     </div>
-    <div class="card space-y-4">
-      <h2 class="font-semibold">{t('create.forStudents')}</h2>
-      <CopyField label={t('create.studentLink')} value={studentLink} />
-      <CopyField label={t('field.accessCode')} value={f.accessCode} />
-      <CopyField label={t('create.resultsLink')} value={resultsLink} />
-      {#if f.resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={f.resultsCode} />{/if}
-    </div>
-    </div>
-    <label class="flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
-      {t('create.confirmSaved')}
-    </label>
-    <button class="btn-primary px-6 py-2.5" disabled={!saved} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
   </div>
 {:else}
-  <form class="space-y-6" onsubmit={submit} novalidate>
+  <form class="mx-auto max-w-3xl space-y-10" onsubmit={submit} novalidate>
     <div>
-      <h1 class="text-2xl font-semibold text-neutral-900 dark:text-white">{t('create.title')}</h1>
+      <h1 class="text-3xl font-semibold text-neutral-900 dark:text-white">{t('create.title')}</h1>
       <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
     </div>
 
-    <div class="grid items-start gap-6 lg:grid-cols-2">
     <SurveyFields bind:f mode="create" {projectCount} invalid={has}>
       {#snippet afterBasics()}
-      <div class="card space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold">{t('create.projects')}</h2>
-          <span class="flex items-center gap-2">
-            <span class="text-xs text-neutral-500">{t('create.projectsLater')}</span>
-            {#if config}<button type="button" class="btn-secondary btn-sm" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
-          </span>
+      <section class="space-y-3">
+        <div class="section-head">
+          <h2 class="section-title">{t('create.projects')}</h2>
+          {#if config}<button type="button" class="link" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
+        </div>
+        <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')}</p>
+        <ol class="sheet rows">
+          {#each projects as p, i (i)}
+            <li class="px-3 py-3 sm:px-4">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span class="w-6 text-right font-serif text-lg font-semibold text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
+                <input
+                  class="input min-w-48 flex-1"
+                  placeholder={t('create.optionPlaceholder', { n: i + 1 })}
+                  bind:value={p.title}
+                  maxlength="200"
+                  aria-label={t('field.projectTitle')}
+                />
+                <label class="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                  {t('field.capacity')}
+                  <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
+                </label>
+                <button type="button" class="btn-ghost btn-sm text-neutral-400 hover:text-red-700" onclick={() => projects.splice(i, 1)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
+              </div>
+              <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 pl-9">
+                {#if !p.showDescription}
+                  <button type="button" class="link" onclick={() => (p.showDescription = true)}>+ {t('create.addDescription')}</button>
+                {/if}
+                <button type="button" class="link" onclick={() => pickAttachments(i)}>+ {t('options.addAttachment')}</button>
+              </div>
+              {#if p.showDescription}
+                <textarea class="input mt-2 ml-9 w-[calc(100%-2.25rem)] font-mono" rows="3" placeholder={t('field.projectDescription')} aria-label={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
+              {/if}
+              {#if p.files?.length}
+                <ul class="mt-2 ml-9 space-y-0.5 text-sm">
+                  {#each p.files as file, k (k)}
+                    <li class="flex items-center gap-2">
+                      <span class="truncate text-neutral-700 dark:text-neutral-300">{file.name}</span>
+                      <span class="text-neutral-500">· {formatBytes(file.data.byteLength)}</span>
+                      <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+        <input bind:this={attachInput} type="file" multiple class="hidden" onchange={onAttach} aria-label={t('options.addAttachment')} />
+        {#if attachWarning}<p class="alert-warn">{attachWarning}</p>{/if}
+        <div class="flex flex-wrap items-center gap-4">
+          <button type="button" class="btn-secondary" onclick={() => projects.push(emptyRow())}>+ {t('create.addProject')}</button>
+          <span class="text-sm text-neutral-500">{t('create.projectsLater')}</span>
         </div>
         {#if pendingFiles}<p class="hint">{t('import.pendingFiles', { n: pendingFiles })}</p>{/if}
-        {#each projects as p, i (i)}
-          <div class="rounded border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-950">
-            <div class="flex flex-wrap gap-2">
-              <input class="input min-w-48 flex-1" placeholder={t('field.projectTitle')} bind:value={p.title} maxlength="200" aria-label={t('field.projectTitle')} />
-              <label class="flex items-center gap-2 text-sm">
-                {t('field.capacity')}
-                <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
-              </label>
-              <button type="button" class="btn-ghost text-red-600 dark:text-red-400" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
-            </div>
-            {#if p.files?.length}<p class="mt-1 text-xs text-neutral-500" title={p.files.map((x) => x.path).join('\n')}>📎 {t('projects.files', { n: p.files.length })}</p>{/if}
-            <textarea class="input mt-2 font-mono" rows="2" placeholder={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
-          </div>
-        {/each}
-        <button type="button" class="btn-secondary" onclick={() => projects.push({ title: '', descriptionMd: '', capacity: 1 })}>+ {t('create.addProject')}</button>
-      </div>
+      </section>
       {/snippet}
     </SurveyFields>
-    </div>
 
-    <div class="card space-y-4">
+    <section class="space-y-4 border-t border-neutral-300 pt-6 dark:border-neutral-700">
       {#if config?.creationKeyRequired}
         <div>
           <label class="label" for="ck">{t('field.creationKey')}</label>
-          <input id="ck" type="password" class="input" bind:value={creationKey} autocomplete="off" />
+          <input id="ck" type="password" class="input max-w-sm" bind:value={creationKey} autocomplete="off" />
           <p class="hint">{t('field.creationKeyHint')}</p>
         </div>
       {/if}
       {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
       {#if error}<p class="alert-error" role="alert">{error}{#if fieldErrors.length} ({fieldErrors.join(', ')}){/if}</p>{/if}
-      <button class="btn-primary px-6 py-2.5" disabled={busy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
+      <button class="btn-primary btn-lg" disabled={busy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
       <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>
-    </div>
+    </section>
   </form>
 {/if}
 

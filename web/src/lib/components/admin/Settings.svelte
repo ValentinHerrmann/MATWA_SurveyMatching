@@ -74,11 +74,9 @@
   }
 </script>
 
-<div class="space-y-6">
-  <form class="space-y-6" onsubmit={save}>
-    <div class="grid items-start gap-6 lg:grid-cols-2">
-      <SurveyFields bind:f mode="edit" />
-    </div>
+<div class="max-w-3xl space-y-10">
+  <form class="space-y-10" onsubmit={save}>
+    <SurveyFields bind:f mode="edit" />
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
@@ -87,8 +85,8 @@
     </div>
   </form>
 
-  <section class="card space-y-3">
-    <h2 class="font-semibold">{t('settings.credentials')}</h2>
+  <section class="space-y-3">
+    <div class="section-head"><h2 class="section-title">{t('settings.credentials')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rotateHint')}</p>
     {#if rotated}
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
@@ -110,8 +108,8 @@
     {/if}
   </section>
 
-  <section class="card space-y-3 border-red-200 dark:border-red-900">
-    <h2 class="font-semibold text-red-700 dark:text-red-400">{t('settings.danger')}</h2>
+  <section class="space-y-3">
+    <div class="section-head !border-red-300 dark:!border-red-900"><h2 class="section-title !text-red-700 dark:!text-red-400">{t('settings.danger')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
     <button class="btn-danger" onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
   </section>

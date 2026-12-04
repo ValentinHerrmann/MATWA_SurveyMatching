@@ -1,17 +1,25 @@
 <script lang="ts">
-  import { MAX_CAPACITY, type AdminSurveyDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
+  import { MAX_CAPACITY, type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api } from '$lib/api';
+  import { api, ApiError, uploadFile } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
-  import { downloadText } from '$lib/format';
+  import { downloadText, formatBytes } from '$lib/format';
   import ExportMenu from '../ExportMenu.svelte';
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
   import Modal from '../Modal.svelte';
+  import StepIntro from './StepIntro.svelte';
+  import type { Section } from './sections';
 
-  let { survey, reload, config }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto } = $props();
+  let {
+    survey,
+    reload,
+    config,
+    goto,
+  }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto; goto: (s: Section) => void } = $props();
+  const active = $derived(survey.projects.filter((p) => !p.withdrawn).length);
   let importOpen = $state(false);
   let importProgress = $state<string | null>(null);
   let importFailed = $state<{ name: string; code: string }[]>([]);
@@ -34,12 +42,61 @@
   const act = new Action();
   const run = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await reload(); });
 
-  async function save() {
+  /** Saves the option; `keepOpen` turns a new option into an edited one, so attachments can be added right away. */
+  async function save(keepOpen = false) {
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
-    const ok = await run(() =>
-      editing.id === null ? api.post(`/api/admin/${survey.slug}/projects`, body) : api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body),
-    );
-    if (ok) editOpen = false;
+    let createdId: number | null = null;
+    const ok = await run(async () => {
+      if (editing.id === null) createdId = (await api.post<{ id: number }>(`/api/admin/${survey.slug}/projects`, body)).id;
+      else await api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body);
+    });
+    if (!ok) return;
+    if (keepOpen && createdId !== null) {
+      editing.id = createdId;
+      attachInput?.click();
+    } else editOpen = false;
+  }
+
+  // Quick add: a title and places straight in the list.
+  let quickTitle = $state('');
+  let quickCapacity = $state(1);
+  async function quickAdd(e: SubmitEvent) {
+    e.preventDefault();
+    if (!quickTitle.trim()) return;
+    const body = { title: quickTitle.trim(), descriptionMd: '', capacity: Number(quickCapacity) || 1 };
+    if (await run(() => api.post(`/api/admin/${survey.slug}/projects`, body))) {
+      quickTitle = '';
+      quickInput?.focus();
+    }
+  }
+  let quickInput: HTMLInputElement | undefined = $state();
+
+  // Attachments of the option in the edit dialog.
+  let attachInput: HTMLInputElement | undefined = $state();
+  let uploading = $state<string | null>(null);
+  const attach = new Action();
+  const editFiles = $derived<FileDto[]>(editing.id === null ? [] : survey.files.filter((f) => f.projectId === editing.id));
+  async function addAttachments(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    const pid = editing.id;
+    if (!files.length || pid === null) return;
+    await attach.run(async () => {
+      try {
+        for (const [i, f] of files.entries()) {
+          if (f.size > config.limits.fileMaxBytes) throw new Error(`${f.name}: ${t('files.tooLarge', { size: formatBytes(config.limits.fileMaxBytes) })}`);
+          uploading = t('import.uploading', { done: i, total: files.length });
+          await uploadFile(survey.slug, f, { visibility: 'both', projectId: pid }, () => {});
+        }
+      } finally {
+        uploading = null;
+        input.value = '';
+        await reload();
+      }
+    }, (err) => (err instanceof ApiError ? null : (err as Error).message));
+  }
+  function removeAttachment(f: FileDto) {
+    if (confirm(t('files.confirmDelete', { name: f.filename }))) attach.run(async () => { await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`); await reload(); });
   }
 
   function move(idx: number, delta: number) {
@@ -89,15 +146,17 @@
   ]);
 </script>
 
-<div class="space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.intro')} <span class="whitespace-nowrap">{t('projects.totalCapacity', { n: totalCapacity })}</span></p>
-    <div class="flex flex-wrap gap-2">
-      <button class="btn-secondary" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>
-      {#if survey.projects.length}<ExportMenu items={exportItems} />{/if}
-      <button class="btn-primary" onclick={openNew}>+ {t('create.addProject')}</button>
-    </div>
-  </div>
+<div class="space-y-8">
+  <StepIntro kicker={t('steps.stepN', { n: 1 })} title={t('steps.options')} text={t('options.intro')}>
+    {#snippet actions()}
+      {#if active && survey.effectiveState === 'draft'}
+        <button class="btn-primary btn-lg" onclick={() => goto('collect')}>{t('options.next')} →</button>
+      {/if}
+      <button class="link" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>
+      {#if survey.projects.length}<ExportMenu items={exportItems} size="sm" align="left" />{/if}
+    {/snippet}
+  </StepIntro>
+
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   {#if importProgress}<p class="text-sm" role="status">{importProgress}</p>{/if}
   {#if importStopped}<p class="alert-error" role="alert">{importStopped}</p>{/if}
@@ -107,35 +166,41 @@
       <ul class="mt-1 list-disc pl-5 text-sm">{#each importFailed as f, i (i)}<li>{f.name}: {tError(f.code)}</li>{/each}</ul>
     </div>
   {/if}
-  {#if survey.projects.length === 0}
-    <div class="card text-center text-sm text-neutral-500">{t('projects.empty')}</div>
-  {:else}
-    <div class="card overflow-x-auto !p-0">
-      <table class="w-full text-left text-sm">
-        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
+
+  <section>
+    <div class="section-head">
+      <h3 class="section-title">{t('options.listTitle')} <span class="font-sans text-base font-normal text-neutral-500">({active})</span></h3>
+      <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.totalCapacity', { n: totalCapacity })}</p>
+    </div>
+    <div class="sheet overflow-x-auto">
+      <table class="w-full text-left">
+        <thead class="border-b border-neutral-200 text-xs text-neutral-500 dark:border-neutral-800">
           <tr>
-            <th class="w-16 px-2 py-2.5"><span class="sr-only">#</span></th>
-            <th class="px-3 py-2.5 font-medium">{t('field.projectTitle')}</th>
-            <th class="w-24 px-3 py-2.5 font-medium">{t('field.capacity')}</th>
-            <th class="px-3 py-2.5 font-medium">{t('admin.tab.files')}</th>
-            <th class="px-3 py-2.5 font-medium">{t('projects.status')}</th>
-            <th class="px-3 py-2.5"><span class="sr-only">{t('subs.actions')}</span></th>
+            <th class="w-10 px-3 py-2 font-medium">#</th>
+            <th class="px-3 py-2 font-medium">{t('field.projectTitle')}</th>
+            <th class="w-24 px-3 py-2 font-medium">{t('field.capacity')}</th>
+            <th class="px-3 py-2 font-medium">{t('options.attachments')}</th>
+            <th class="px-3 py-2"><span class="sr-only">{t('subs.actions')}</span></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="rows">
           {#each survey.projects as p, idx (p.id)}
-            <tr class="border-b border-neutral-100 last:border-0 dark:border-neutral-800 {p.withdrawn ? 'opacity-60' : ''}">
-              <td class="px-2 py-1">
-                <div class="flex items-center gap-0.5">
-                  <span class="w-5 text-right text-xs text-neutral-400 tabular-nums">{idx + 1}</span>
-                  <button class="btn-ghost !px-1 !py-0.5 text-xs" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-                  <button class="btn-ghost !px-1 !py-0.5 text-xs" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+            <tr class={p.withdrawn ? 'text-neutral-400 dark:text-neutral-500' : ''}>
+              <td class="px-3 py-2 align-top">
+                <div class="flex items-center gap-0.5 text-sm">
+                  <span class="w-5 text-neutral-400 tabular-nums">{idx + 1}</span>
+                  <span class="flex flex-col">
+                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                  </span>
                 </div>
               </td>
-              <td class="max-w-md px-3 py-1.5">
-                <button class="text-left font-medium break-words text-brand-800 hover:underline dark:text-brand-200" onclick={() => openEdit(p)}>{p.title}</button>
+              <td class="max-w-md px-3 py-2">
+                <button class="text-left font-medium break-words text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
+                {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
+                {#if p.descriptionMd}<p class="line-clamp-1 text-sm text-neutral-500">{p.descriptionMd}</p>{/if}
               </td>
-              <td class="px-3 py-1.5">
+              <td class="px-3 py-2">
                 <input
                   type="number"
                   min="1"
@@ -147,27 +212,39 @@
                   onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
-              <td class="px-3 py-1.5 text-neutral-500 tabular-nums">{fileCount(p.id)}</td>
-              <td class="px-3 py-1.5">
-                {#if p.withdrawn}<span class="badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{:else}<span class="text-xs text-neutral-500">{t('projects.active')}</span>{/if}
+              <td class="px-3 py-2 text-sm">
+                <button class="link" onclick={() => openEdit(p)}>{fileCount(p.id) ? t('projects.files', { n: fileCount(p.id) }) : t('options.addAttachment')}</button>
               </td>
-              <td class="px-3 py-1.5">
-                <div class="flex flex-wrap justify-end gap-1">
-                  <button class="btn-ghost btn-sm" onclick={() => openEdit(p)}>{t('common.edit')}</button>
+              <td class="px-3 py-2">
+                <div class="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                  <button class="link" onclick={() => openEdit(p)}>{t('common.edit')}</button>
                   {#if p.withdrawn}
-                    <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
+                    <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
+                  {:else if p.referenced}
+                    <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
                   {:else}
-                    <button class="btn-ghost btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
+                    <button class="link !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(p)}>{t('common.delete')}</button>
                   {/if}
-                  <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
                 </div>
               </td>
             </tr>
           {/each}
+          <tr class="bg-neutral-50/70 dark:bg-neutral-950/40">
+            <td class="px-3 py-2 text-neutral-400">{survey.projects.length + 1}</td>
+            <td class="px-3 py-2" colspan="4">
+              <form class="flex flex-wrap items-center gap-2" onsubmit={quickAdd}>
+                <input bind:this={quickInput} class="input min-w-48 flex-1" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
+                <label class="flex items-center gap-2 text-sm">{t('field.capacity')}<input type="number" class="input w-20" min="1" max="1000" bind:value={quickCapacity} /></label>
+                <button class="btn-primary" disabled={act.busy || !quickTitle.trim()}>+ {t('create.addProject')}</button>
+                <button type="button" class="link" onclick={openNew}>{t('options.withDetails')}</button>
+              </form>
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
-  {/if}
+    <p class="hint">{t('projects.intro')}</p>
+  </section>
 </div>
 
 <Modal bind:open={editOpen} title={editing.id === null ? t('create.addProject') : t('projects.edit')} wide>
@@ -188,15 +265,40 @@
       {#if preview}
         <Markdown source={editing.descriptionMd || '—'} />
       {:else}
-        <textarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} maxlength="20000"></textarea>
-        <p class="hint">{t('field.markdownHint')} {t('projects.filesHint')}</p>
+        <textarea id="pd" class="input min-h-32 font-mono" bind:value={editing.descriptionMd} maxlength="20000"></textarea>
+        <p class="hint">{t('field.markdownHint')}</p>
       {/if}
+    </div>
+    <div>
+      <span class="label">{t('options.attachments')}</span>
+      {#if editing.id === null}
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('options.attachAfterSave')}</p>
+      {:else}
+        {#if editFiles.length}
+          <ul class="rows mb-2 border-y border-neutral-200 text-sm dark:border-neutral-800">
+            {#each editFiles as f (f.uuid)}
+              <li class="flex items-center justify-between gap-3 py-1.5">
+                <span class="truncate">{f.filename} <span class="text-neutral-500">· {formatBytes(f.size)}</span></span>
+                <button class="link !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <button type="button" class="btn-secondary btn-sm" disabled={attach.busy} onclick={() => attachInput?.click()}>+ {t('options.addAttachment')}</button>
+        {#if uploading}<span class="ml-2 text-sm" role="status">{uploading}</span>{/if}
+        <p class="hint">{t('options.attachHint')}</p>
+      {/if}
+      <input bind:this={attachInput} type="file" multiple class="hidden" onchange={addAttachments} aria-label={t('options.addAttachment')} />
+      {#if attach.error}<p class="alert-error mt-2">{attach.error}</p>{/if}
     </div>
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
   </div>
   {#snippet footer()}
-    <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={save}>{t('common.save')}</button>
+    <button class="btn-secondary" onclick={() => (editOpen = false)}>{editing.id === null ? t('common.cancel') : t('common.close')}</button>
+    {#if editing.id === null}
+      <button class="btn-secondary" disabled={act.busy || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
+    {/if}
+    <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>
   {/snippet}
 </Modal>
 

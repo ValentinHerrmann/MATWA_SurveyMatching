@@ -3,7 +3,7 @@
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
-  import { answersTable, answersText, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
+  import { answersTable, answersText, demandStats, demandTable, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
   import { downloadText, formatDate, runPool } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
   import AnswerImportDialog from '../AnswerImportDialog.svelte';
@@ -148,6 +148,11 @@
     { label: t('export.answersTsv'), onclick: () => exportAs('tsv', false) },
     { label: t('export.answersTxt'), onclick: () => exportAs('txt', false) },
     ...(picked.length ? [{ label: t('export.selectedOnly', { n: picked.length }), onclick: () => exportAs('csv', true) }] : []),
+    {
+      label: t('export.demandCsv'),
+      onclick: () =>
+        downloadText(`${fileStem(survey.title)}-demand.csv`, toDelimited(demandTable(demandStats(subs, activeProjects), t, survey.maxRank), 'csv'), mimeOf('csv')),
+    },
   ]);
 
   const th = 'px-3 py-2.5 font-medium whitespace-nowrap';
@@ -182,7 +187,7 @@
   {/if}
   {#if act.error && !editOpen}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <div class="card overflow-x-auto !p-0">
+  <div class="sheet overflow-x-auto">
     <table class="w-full text-left text-sm">
       <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
         <tr>
@@ -231,8 +236,8 @@
   <p class="hint">{t('subs.lockHint')}</p>
 
   {#if subs.length}
-    <details class="card">
-      <summary class="cursor-pointer font-semibold">{t('demand.title')}</summary>
+    <details class="mt-4">
+      <summary class="link cursor-pointer no-underline">{t('demand.title')}</summary>
       <p class="hint mb-3">{t('demand.hint')}</p>
       <DemandTable {subs} projects={survey.projects} ranks={Math.min(survey.maxRank, 5)} />
     </details>
