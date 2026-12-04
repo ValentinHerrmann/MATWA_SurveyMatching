@@ -62,6 +62,8 @@ describe('demo survey', () => {
     const mostFirst = Math.max(...allocs.map((a) => a.stats.profile[0] ?? 0));
     const fewestLast = Math.min(...allocs.map((a) => a.stats.profile.length));
     expect(allocs.some((a) => a.stats.profile[0] === mostFirst && a.stats.profile.length === fewestLast)).toBe(false);
+    // Realistic answers: at most half of the class gets its first choice, whichever allocation is chosen.
+    for (const a of allocs) expect(a.stats.profile[0] ?? 0).toBeLessThanOrEqual(DEMO_STUDENTS.length / 2);
   });
 
   it('refuses every change but allows signing in, building the instance and trying the student view', { timeout: 60_000 }, async () => {

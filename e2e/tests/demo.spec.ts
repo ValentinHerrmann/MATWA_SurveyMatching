@@ -27,10 +27,16 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   const nav = page.getByRole('navigation', { name: 'Sections' });
   await nav.getByRole('link', { name: /Allocate/ }).click();
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
-  await expect(page.getByText('20 of 28 get their first choice')).toBeVisible();
+  await expect(page.getByText('Most first choices', { exact: true })).toBeVisible();
+  await expect(page.getByText('14 of 28 get their first choice')).toBeVisible();
+  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'MATWA: Greedy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recalculate' })).toBeDisabled();
-  await page.getByRole('button', { name: /Show 4 more results/ }).click();
-  await expect(page.getByText('1 without a place').first()).toBeVisible();
+  await page.getByRole('button', { name: /Show 4 more alternatives/ }).click();
+  for (const name of ['Nobody far down their list', 'Best on average', 'Lottery order (1)', 'Lottery order (2)']) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  // Both stable variants come out the same here, and the page says so.
+  await expect(page.getByText('Same allocation as “Lottery order (1)”.')).toBeVisible();
+  await expect(page.getByText(/^Based on “Most first choices”/)).toBeVisible();
+  await expect(page.getByText('3 without a place').first()).toBeVisible();
   for (const b of await page.getByRole('button', { name: 'Close survey and publish' }).all()) await expect(b).toBeDisabled();
 
   // Options can be opened, not edited; settings are read-only.

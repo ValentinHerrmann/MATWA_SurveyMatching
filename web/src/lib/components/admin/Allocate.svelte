@@ -5,6 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { checkInstance, runAlgorithm } from '$lib/matws';
+  import { allocationLabels } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
@@ -172,15 +173,33 @@
   /** Answers that were added or changed after the allocation was calculated. */
   const changedSince = (a: AllocationDto) => subs.filter((s) => s.updatedAt > a.createdAt).length;
   const time = (ms: number) => formatDate(ms, i18n.locale, survey.timezone);
-  const originText = (a: AllocationDto) =>
-    a.source === 'manual' ? t('alloc.origin.manual', { id: a.parentId ?? '?' }) : a.source === 'paste' ? t('alloc.origin.paste') : t('alloc.origin.auto');
+  /** Alternatives are named by what they are good at; the MATWA algorithm is a muted detail. */
+  const labels = $derived(allocationLabels(data.allocations));
+  const nameOf = (a: AllocationDto): string => {
+    const l = labels.get(a.id);
+    if (!l) return a.algorithm;
+    const base = l.kind === 'other' ? a.algorithm || t('alloc.kind.other') : t(`alloc.kind.${l.kind}`);
+    return l.n ? `${base} (${l.n})` : base;
+  };
+  const explain = (a: AllocationDto): string | null => {
+    const kind = labels.get(a.id)?.kind;
+    return kind && kind !== 'other' && kind !== 'pasted' ? t(`alloc.kindText.${kind}`) : null;
+  };
+  const originText = (a: AllocationDto) => {
+    if (a.source === 'manual') {
+      const parent = data.allocations.find((p) => p.id === a.parentId);
+      return parent ? t('alloc.origin.manual', { name: nameOf(parent) }) : t('alloc.kind.manual');
+    }
+    if (a.source === 'paste') return t('alloc.origin.paste') + (a.algorithm ? ` · ${a.algorithm}` : '');
+    return `MATWA: ${a.algorithm}`;
+  };
 
   // ------------------------------------------------------------------ actions
   const main = new Action();
   const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
   function publish(a: AllocationDto) {
     const mustClose = survey.effectiveState === 'open' || survey.effectiveState === 'draft';
-    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { id: a.id }) : t('alloc.confirmPublish', { id: a.id }))) return;
+    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { name: nameOf(a) }) : t('alloc.confirmPublish', { name: nameOf(a) }))) return;
     act(async () => {
       if (mustClose) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
       await api.post(`/api/admin/${survey.slug}/publish`, { allocationId: a.id });
@@ -358,13 +377,15 @@
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div class="min-w-0">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-semibold text-neutral-900 dark:text-white">{t('alloc.resultN', { id: a.id })}</span>
+          <span class="font-semibold text-neutral-900 dark:text-white">{nameOf(a)}</span>
           {#if a === recommended && !a.stale}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('alloc.recommended')}</span>{/if}
           {#if a.published}<span class="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">{t('matching.published')}</span>{/if}
           {#if a.stale}<span class="badge bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{t('matching.stale')}</span>{/if}
           {#if fresh.has(a.id)}<span class="badge bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">{t('alloc.new')}</span>{/if}
         </p>
-        <p class="text-sm text-neutral-500">{originText(a)} · {time(a.createdAt)}</p>
+        {#if explain(a)}<p class="text-sm text-neutral-700 dark:text-neutral-300">{explain(a)}</p>{/if}
+        <p class="text-xs text-neutral-500" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
+        {#if labels.get(a.id)?.sameAs}<p class="text-xs text-neutral-500">{t('alloc.sameAs', { name: nameOf(labels.get(a.id)!.sameAs!) })}</p>{/if}
       </div>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
@@ -378,7 +399,7 @@
       </div>
     </div>
     <p class="mt-2 text-neutral-800 dark:text-neutral-200">
-      {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400"> · {t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
+      {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400">{' · '}{t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
     </p>
     <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} {total} /></div>
     {#if a.stale}
@@ -390,7 +411,7 @@
   </li>
 {/snippet}
 
-<Modal bind:open={detailOpen} title={detail ? t('alloc.resultN', { id: detail.id }) : ''} wide>
+<Modal bind:open={detailOpen} title={detail ? nameOf(detail) : ''} wide>
   {#if detail}
     <AllocationView allocation={detail} {subs} projects={survey.projects} title={survey.title} />
     <details class="mt-6 text-xs">

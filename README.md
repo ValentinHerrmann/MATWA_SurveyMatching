@@ -106,10 +106,15 @@ student view (the access code is shown); their answer is not saved, but they see
 
 It shows as much as one survey can: options with Markdown descriptions, an embedded picture, PDF and Markdown
 attachments, a withdrawn option, survey files with each visibility, 28 answers (with comments, some imported from paper
-forms, two unlocked), and six allocations. The rankings are built so that MATWA's algorithms disagree without a clear
-winner: *Greedy* (recommended) gives the most first choices but sends one student to their 4th choice, *Generous* sends
-nobody below a 3rd choice but gives fewer first choices, *Cost-optimal* lies in between, the lottery-based *Stable*
-algorithms leave one student without a place, and a manual adjustment of the Greedy result fixes the 4th choice by hand.
+forms, two unlocked), and six allocations. The rankings are realistic (at most half of the class can get its first
+choice) and built so that MATWA's algorithms disagree without a clear winner: *Greedy* (recommended) gives the most
+first choices (14 of 28) but sends three students to their 4th choice, *Generous* sends nobody below a 3rd choice but
+gives only 12 first choices, *Cost-optimal* lies in between, the lottery-based *Stable* algorithms leave three students
+without a place, and a manual adjustment of the Greedy result moves two students by hand.
+
+On the Allocate page, results are shown as *alternatives* named by what they optimise ("Most first choices", "Nobody
+far down their list", "Best on average", "Lottery order", "Adjusted by hand"), each with a one-line explanation; the
+MATWA algorithm name is shown as a muted detail for those who know it.
 
 - There is one demo survey per UI language (German and English). The server creates them at startup and renews them a
   week before their deadline, so the demo always shows a running survey; old ones are deleted. Their credentials are

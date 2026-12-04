@@ -6,13 +6,14 @@ import type { DemoLang } from './registry';
  * demo surveys. After changing options, capacities or rankings, regenerate the MATWA results with
  * `pnpm --filter ./server run demo:matwa` (a unit test fails while they do not match).
  *
- * The rankings are chosen so that MATWA's algorithms disagree without a clear winner: Greedy gives the most first
- * choices but sends one student to their 4th choice, Generous sends nobody below a 3rd choice but gives fewer first
- * choices, Cost-optimal lies in between, and the lottery-based Stable algorithms leave three students without a place.
+ * The rankings are chosen to be realistic (most students want the same three workshops, so at most half can get their
+ * first choice) and so that MATWA's algorithms disagree without a clear winner: Greedy gives the most first choices but
+ * sends three students to their 4th choice, Generous sends nobody below a 3rd choice but gives fewer first choices,
+ * Cost-optimal lies in between, and the lottery-based Stable algorithms leave students without a place.
  */
-export const DEMO_CONTENT_VERSION = 1;
+export const DEMO_CONTENT_VERSION = 2;
 /** Seed of the student lottery for the stored MATWA results. */
-export const DEMO_SEED = 'demo-v1';
+export const DEMO_SEED = 'demo-v2';
 
 type L = Record<DemoLang, string>;
 
@@ -148,7 +149,7 @@ export const DEMO_OPTIONS: DemoOption[] = [
   {
     key: 'A',
     title: { de: 'Robotik mit Lego', en: 'Robotics with Lego' },
-    capacity: 4,
+    capacity: 3,
     descriptionMd: {
       de: `Wir bauen und programmieren kleine Roboter, die einem Parcours folgen.
 
@@ -196,7 +197,7 @@ Please **do not bring your own kits**.`,
   {
     key: 'B',
     title: { de: 'Ein eigenes Spiel programmieren', en: 'Program your own game' },
-    capacity: 4,
+    capacity: 3,
     descriptionMd: {
       de: `In drei Tagen vom leeren Bildschirm zum spielbaren Jump-'n'-Run – mit [Scratch](https://scratch.mit.edu) oder Python.
 
@@ -224,7 +225,7 @@ Please **do not bring your own kits**.`,
   {
     key: 'C',
     title: { de: 'Kochen aus aller Welt', en: 'Cooking from around the world' },
-    capacity: 4,
+    capacity: 3,
     descriptionMd: {
       de: `Jeden Tag ein anderes Land: Wir kochen gemeinsam und essen zusammen zu Mittag.
 
@@ -276,7 +277,7 @@ Please **do not bring your own kits**.`,
   {
     key: 'E',
     title: { de: 'Improvisationstheater', en: 'Improv theatre' },
-    capacity: 4,
+    capacity: 5,
     descriptionMd: {
       de: `Spielen ohne Drehbuch: Wir üben Szenen aus dem Stegreif und zeigen am Mittwoch eine kleine Show.
 
@@ -330,7 +331,7 @@ Please **do not bring your own kits**.`,
   {
     key: 'G',
     title: { de: 'Upcycling-Werkstatt', en: 'Upcycling workshop' },
-    capacity: 4,
+    capacity: 6,
     descriptionMd: {
       de: `Aus Altem wird Neues: Taschen aus Fahrradschläuchen, Lampen aus Konservendosen.
 
@@ -344,53 +345,53 @@ Please **do not bring your own kits**.`,
 
 /** In this order they are entered; the order fixes the submission ids and with them MATWA's student numbers. */
 export const DEMO_STUDENTS: DemoStudent[] = [
-  { name: 'Lena Huber', ranking: ['B', 'C', 'A'], via: 'student' },
+  { name: 'Lena Huber', ranking: ['A', 'C', 'B'], via: 'student' },
   { name: 'Jonas Becker', ranking: ['A', 'C', 'B'], via: 'student' },
   {
     name: 'Amira Haddad',
-    ranking: ['B', 'A', 'F'],
+    ranking: ['A', 'B', 'F'],
     via: 'student',
     comment: { de: 'Wenn möglich zusammen mit Lena Huber.', en: 'Together with Lena Huber, if possible.' },
   },
   {
     name: 'Felix Wagner',
-    ranking: ['A', 'E'],
+    ranking: ['A', 'F'],
     via: 'student',
     comment: { de: 'Ich habe absichtlich nur zwei Workshops gewählt.', en: 'I picked only two workshops on purpose.' },
   },
-  { name: 'Mia Schulz', ranking: ['C', 'E', 'B'], via: 'student' },
-  { name: 'Luca Romano', ranking: ['B', 'F', 'A', 'C'], via: 'student' },
-  { name: 'Sophie Keller', ranking: ['C', 'D', 'A'], via: 'student' },
+  { name: 'Mia Schulz', ranking: ['B', 'F', 'C'], via: 'student' },
+  { name: 'Luca Romano', ranking: ['B', 'G', 'C', 'D'], via: 'student' },
+  { name: 'Sophie Keller', ranking: ['B', 'E', 'A'], via: 'student' },
   { name: 'Noah Fischer', ranking: ['A', 'C', 'F', 'B'], via: 'student', unlocked: true },
   {
     name: 'Hannah Yilmaz',
-    ranking: ['C', 'B', 'D'],
+    ranking: ['B', 'C', 'D'],
     via: 'student',
     comment: { de: 'Ich habe eine Nussallergie.', en: 'I have a nut allergy.' },
   },
-  { name: 'Elias Braun', ranking: ['E', 'C'], via: 'student' },
-  { name: 'Emilia Nowak', ranking: ['F', 'B'], via: 'student' },
-  { name: 'Paul Richter', ranking: ['G', 'C'], via: 'student' },
+  {
+    name: 'Elias Braun',
+    ranking: ['C', 'D'],
+    via: 'student',
+    comment: { de: 'Ich schreibe schon für den Schulblog.', en: 'I already write for the school blog.' },
+  },
+  { name: 'Emilia Nowak', ranking: ['E', 'B'], via: 'student' },
+  { name: 'Paul Richter', ranking: ['F', 'C'], via: 'student' },
   { name: 'Zeynep Arslan', ranking: ['F', 'G', 'C', 'A'], via: 'student' },
   { name: 'Leon Hoffmann', ranking: ['A', 'G', 'F', 'B'], via: 'student' },
-  { name: 'Clara Schmid', ranking: ['C', 'A', 'B', 'E'], via: 'student' },
+  { name: 'Clara Schmid', ranking: ['B', 'A', 'C', 'E'], via: 'student' },
   {
     name: 'Ben Krüger',
-    ranking: ['G', 'C', 'B', 'E'],
+    ranking: ['G', 'C', 'B', 'F'],
     via: 'student',
     comment: { de: 'Ich kann alte Fahrradschläuche mitbringen.', en: 'I can bring old bike inner tubes.' },
   },
   { name: 'Ida Lehmann', ranking: ['A', 'C', 'G', 'B'], via: 'student' },
-  {
-    name: 'Mats Petersen',
-    ranking: ['D', 'A'],
-    via: 'student',
-    comment: { de: 'Ich schreibe schon für den Schulblog.', en: 'I already write for the school blog.' },
-  },
-  { name: 'Nora Jovanović', ranking: ['A', 'D', 'B', 'E'], via: 'student' },
-  { name: 'Finn Wolf', ranking: ['D', 'B', 'E'], via: 'student' },
-  { name: 'Lina Popescu', ranking: ['A', 'C', 'E', 'B'], via: 'student' },
-  { name: 'Tim Schäfer', ranking: ['A', 'C', 'B'], via: 'student', unlocked: true },
+  { name: 'Mats Petersen', ranking: ['C', 'A'], via: 'student' },
+  { name: 'Nora Jovanović', ranking: ['A', 'E', 'C', 'F'], via: 'student' },
+  { name: 'Finn Wolf', ranking: ['C', 'B', 'F'], via: 'student' },
+  { name: 'Lina Popescu', ranking: ['A', 'C', 'E', 'D'], via: 'student' },
+  { name: 'Tim Schäfer', ranking: ['A', 'C', 'D'], via: 'student', unlocked: true },
   // Paper forms, entered by the teacher with the answer import.
   { name: 'Marie Weber', ranking: ['A', 'C', 'B', 'E'], via: 'import' },
   { name: 'David Kowalski', ranking: ['A', 'C', 'B', 'E'], via: 'import' },
@@ -402,7 +403,7 @@ export const DEMO_STUDENTS: DemoStudent[] = [
     via: 'import',
     comment: { de: 'Auf Papier abgegeben.', en: 'Handed in on paper.' },
   },
-  { name: 'Moritz Zimmermann', ranking: ['B', 'A', 'G', 'C'], via: 'import' },
+  { name: 'Moritz Zimmermann', ranking: ['A', 'B', 'G', 'D'], via: 'import' },
 ];
 
 /** Order in which the stored MATWA results are saved; the dashboard lists the newest first. */

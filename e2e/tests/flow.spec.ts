@@ -238,8 +238,9 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await nav.getByRole('link', { name: /Allocate/ }).click();
   await expect(admin.getByText(/The survey is still running/)).toBeVisible();
   await pasteGreedy(admin, 'Hand-made', 2);
-  // Result numbers count across all surveys on the server, so only their number on this page is checked.
-  const results = admin.getByText(/^Result \d+$/);
+  // Alternatives are named by what they optimise; the name given when pasting is shown as a detail.
+  const results = admin.getByText(/^Pasted result/);
+  await expect(admin.getByTestId('alloc-origin')).toContainText('Pasted by hand · Hand-made');
   await expect(results).toHaveCount(1);
   await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
 
@@ -253,7 +254,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Recalculate (again by pasting); the new result is recommended.
   await pasteGreedy(admin, 'Hand-made 2', 3);
   await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
-  await expect(admin.getByRole('button', { name: /Show 1 more results/ })).toBeVisible();
+  await expect(admin.getByRole('button', { name: /Show 1 more alternatives/ })).toBeVisible();
   await shot(admin, 'admin-allocate');
 
   // Both perspectives on the result.
