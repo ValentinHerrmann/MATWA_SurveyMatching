@@ -103,7 +103,7 @@
   <section aria-labelledby="ranked-title" class="order-1 lg:order-2">
     <div class="mb-2 flex items-baseline justify-between">
       <h3 id="ranked-title" class="text-sm font-semibold tracking-wide text-neutral-500 uppercase">{t('rank.yourRanking')}</h3>
-      <span class="text-xs {ranked.length < min ? 'text-amber-700' : 'text-emerald-700'}" aria-live="polite">
+      <span class="text-xs {ranked.length < min ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}" aria-live="polite">
         {t('rank.counter', { n: ranked.length, min, max })}
       </span>
     </div>
@@ -118,12 +118,12 @@
     >
       {#each ranked as item, idx (item.id)}
         <li animate:flip={{ duration: flipMs }} class="flex items-center gap-2 rounded-md border border-neutral-200 bg-white p-2 dark:border-neutral-700 dark:bg-neutral-900">
-          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-brand-700 font-serif text-sm font-semibold text-white">{idx + 1}</span>
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-brand-700 dark:bg-brand-500 font-serif text-sm font-semibold text-white">{idx + 1}</span>
           <span class="min-w-0 flex-1 cursor-grab text-sm font-medium break-words">{title(item.id)}</span>
           <div class="flex shrink-0 gap-1">
             <button type="button" class="btn-ghost btn-sm" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })}>▲</button>
             <button type="button" class="btn-ghost btn-sm" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })}>▼</button>
-            <button type="button" class="btn-ghost btn-sm text-red-600" disabled={disabled} onclick={() => remove(item.id)} aria-label={t('rank.remove', { title: title(item.id) })}>✕</button>
+            <button type="button" class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={disabled} onclick={() => remove(item.id)} aria-label={t('rank.remove', { title: title(item.id) })}>✕</button>
           </div>
         </li>
       {/each}

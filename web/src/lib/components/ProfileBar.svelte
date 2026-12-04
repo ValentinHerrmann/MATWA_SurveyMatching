@@ -2,7 +2,14 @@
   import { t } from '$lib/i18n/index.svelte';
   let { profile, unmatched, unranked, total }: { profile: number[]; unmatched: number; unranked: number; total: number } = $props();
   // Sequential: darker = better choice.
-  const colors = ['bg-brand-800', 'bg-brand-600', 'bg-brand-400', 'bg-brand-300', 'bg-brand-200', 'bg-brand-100'];
+  const colors = [
+    'bg-brand-800 dark:bg-brand-200',
+    'bg-brand-600 dark:bg-brand-300',
+    'bg-brand-400 dark:bg-brand-400',
+    'bg-brand-300 dark:bg-brand-500',
+    'bg-brand-200 dark:bg-brand-600',
+    'bg-brand-100 dark:bg-brand-700',
+  ];
   const segments = $derived([
     ...profile.map((n, i) => ({ n, cls: colors[Math.min(i, colors.length - 1)]!, label: t('matching.choiceN', { n: i + 1 }) })),
     { n: unranked, cls: 'bg-amber-500', label: t('matching.unranked') },

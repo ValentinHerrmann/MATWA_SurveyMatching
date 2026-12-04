@@ -65,7 +65,7 @@
 {:else}
   <div class="space-y-6">
     <header>
-      <p class="text-sm font-semibold tracking-wide text-brand-600 uppercase">{t('results.title')}</p>
+      <p class="text-sm font-semibold tracking-wide text-brand-600 dark:text-brand-300 uppercase">{t('results.title')}</p>
       <h1 class="text-2xl font-bold text-neutral-900 dark:text-white">{results.title}</h1>
       <p class="text-sm text-neutral-500">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
     </header>
@@ -105,7 +105,7 @@
           {#if p.students.length}
             <ul class="flex flex-wrap gap-1.5">
               {#each p.students as s, i (i)}
-                <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-brand-600 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
+                <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-brand-600 dark:bg-brand-500 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
               {/each}
             </ul>
           {:else}

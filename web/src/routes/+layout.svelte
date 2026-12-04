@@ -2,22 +2,37 @@
   import '../app.css';
   import { onMount, type Snippet } from 'svelte';
   import { i18n, initLocale, setLocale, t } from '$lib/i18n/index.svelte';
+  import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
 
   let { children }: { children: Snippet } = $props();
   let ready = $state(false);
   onMount(() => {
     initLocale();
+    initTheme();
     ready = true;
   });
 </script>
 
 <div class="flex min-h-screen flex-col">
-  <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
+  <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 dark:border-t-brand-500 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
     <div class="flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
       <a href="/" class="flex items-center gap-3 text-neutral-900 dark:text-white">
         <img src="/favicon.svg" alt="" class="h-7 w-7" />
         <span class="font-serif text-lg font-semibold">{t('app.name')}</span>
       </a>
+      <div class="flex items-center gap-4">
+      <button
+        class="rounded p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+        onclick={toggleTheme}
+        aria-label={theme.dark ? t('app.toLight') : t('app.toDark')}
+        title={theme.dark ? t('app.toLight') : t('app.toDark')}
+      >
+        {#if theme.dark}
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
+        {:else}
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+        {/if}
+      </button>
       <div class="flex items-center text-sm" role="group" aria-label={t('app.language')}>
         {#each ['de', 'en'] as const as l, i (l)}
           {#if i > 0}<span class="px-1 text-neutral-300 dark:text-neutral-600" aria-hidden="true">|</span>{/if}
@@ -29,6 +44,7 @@
             onclick={() => setLocale(l)}>{l.toUpperCase()}</button
           >
         {/each}
+      </div>
       </div>
     </div>
   </header>

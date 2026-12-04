@@ -85,7 +85,7 @@
     <legend class="label">{t('field.resultsMode')}</legend>
     <div class="grid gap-2 sm:grid-cols-3">
       {#each ['code', 'public', 'private'] as const as m (m)}
-        <label class="flex cursor-pointer items-start gap-2 rounded border p-3 text-sm {f.resultsMode === m ? 'border-brand-700 bg-brand-50 dark:bg-brand-950/40' : 'border-neutral-200 dark:border-neutral-800'}">
+        <label class="flex cursor-pointer items-start gap-2 rounded border p-3 text-sm {f.resultsMode === m ? 'border-brand-700 dark:border-brand-400 bg-brand-50 dark:bg-brand-950/40' : 'border-neutral-200 dark:border-neutral-800'}">
           <input type="radio" name="sf-rm" value={m} bind:group={f.resultsMode} class="mt-0.5" />
           <span><span class="font-medium">{t(`resultsMode.${m}`)}</span><br /><span class="text-xs text-neutral-500">{t(`resultsMode.${m}.hint`)}</span></span>
         </label>

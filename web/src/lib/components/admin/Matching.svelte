@@ -249,7 +249,7 @@
               <input type="checkbox" class="mt-1" bind:checked={selected[name]} disabled={running} />
               <span class="flex-1"><span class="font-medium">{name}</span><br /><span class="text-xs text-neutral-500">{desc}</span></span>
               {#if runState[name]}
-                <span class="text-xs {runState[name].status === 'error' ? 'text-red-600' : runState[name].status === 'done' ? 'text-emerald-600' : 'text-neutral-500'}">
+                <span class="text-xs {runState[name].status === 'error' ? 'text-red-600 dark:text-red-400' : runState[name].status === 'done' ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}">
                   {runState[name].status === 'running' ? t('matching.running') + ' …' : runState[name].status === 'done' ? '✓ ' + t('matching.done') : '✕ ' + runState[name].message}
                 </span>
               {/if}
@@ -295,13 +295,13 @@
               <p class="text-xs text-neutral-500">{t(`matching.source.${a.source}`)} · {formatDate(a.createdAt, i18n.locale)}{a.label ? ` · ${a.label}` : ''}</p>
             </div>
             <div class="flex gap-1">
-              {#if a.published}<span class="badge bg-brand-100 text-brand-800">{t('state.published')}</span>{/if}
-              {#if a.stale}<span class="badge bg-amber-100 text-amber-800" title={t('matching.staleHint')}>{t('matching.stale')}</span>{/if}
+              {#if a.published}<span class="badge bg-brand-100 dark:bg-brand-950/40 text-brand-800 dark:text-brand-300">{t('state.published')}</span>{/if}
+              {#if a.stale}<span class="badge bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300" title={t('matching.staleHint')}>{t('matching.stale')}</span>{/if}
             </div>
           </div>
           <dl class="my-3 grid grid-cols-4 gap-2 text-center text-xs">
             <div><dt class="text-neutral-500">{t('matching.matched')}</dt><dd class="text-base font-semibold">{a.stats.matched}</dd></div>
-            <div><dt class="text-neutral-500">{t('matching.unmatched')}</dt><dd class="text-base font-semibold {a.stats.unmatched ? 'text-red-600' : ''}">{a.stats.unmatched}</dd></div>
+            <div><dt class="text-neutral-500">{t('matching.unmatched')}</dt><dd class="text-base font-semibold {a.stats.unmatched ? 'text-red-600 dark:text-red-400' : ''}">{a.stats.unmatched}</dd></div>
             <div><dt class="text-neutral-500">{t('matching.firstChoice')}</dt><dd class="text-base font-semibold">{a.stats.profile[0] ?? 0}</dd></div>
             <div><dt class="text-neutral-500">{t('matching.avgRank')}</dt><dd class="text-base font-semibold">{a.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
           </dl>
@@ -310,7 +310,7 @@
             <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('common.details')}</button>
             <button class="btn-secondary btn-sm" disabled={a.stale} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
             <button class="btn-primary btn-sm" disabled={main.busy || a.stale || !canPublishState || a.published} onclick={() => publish(a)}>{t('matching.publish')}</button>
-            <button class="btn-ghost btn-sm text-red-600" disabled={main.busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
+            <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={main.busy || a.published} onclick={() => remove(a)}>{t('common.delete')}</button>
           </div>
         </article>
       {/each}
@@ -360,7 +360,7 @@
   <p class="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{t('matching.adjustHint')}</p>
   <div class="mb-3 flex flex-wrap gap-2 text-xs">
     {#each activeProjects as p (p.id)}
-      <span class="badge normal-case {(editLoad.get(p.id) ?? 0) > p.capacity ? 'bg-red-100 text-red-700' : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}">{p.title}: {editLoad.get(p.id) ?? 0}/{p.capacity}</span>
+      <span class="badge normal-case {(editLoad.get(p.id) ?? 0) > p.capacity ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}">{p.title}: {editLoad.get(p.id) ?? 0}/{p.capacity}</span>
     {/each}
   </div>
   <table class="w-full text-left text-sm">

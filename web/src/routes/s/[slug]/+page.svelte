@@ -102,7 +102,7 @@
     </div>
     <CodeForm endpoint="/api/s/{slug}/unlock" label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={loadSurvey} />
     {#if info.resultsAvailable}
-      <p class="mt-4 text-center text-sm"><a class="text-brand-600 underline" href="/r/{slug}">{t('student.toResults')}</a></p>
+      <p class="mt-4 text-center text-sm"><a class="text-brand-600 dark:text-brand-300 underline" href="/r/{slug}">{t('student.toResults')}</a></p>
     {/if}
   </div>
 {:else if receipt}
@@ -116,7 +116,7 @@
       <p class="text-sm text-neutral-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
       <ol class="mt-3 space-y-1">
         {#each receipt.ranking as r, i (r.id)}
-          <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700">{i + 1}.</span>{r.title}</li>
+          <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span>{r.title}</li>
         {/each}
       </ol>
       {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
@@ -187,7 +187,7 @@
     <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
     <ol class="mt-3 space-y-1">
       {#each ranking as id, i (id)}
-        <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700">{i + 1}.</span>{titleOf(id)}</li>
+        <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span>{titleOf(id)}</li>
       {/each}
     </ol>
     <p class="alert-warn mt-4">{t('student.confirmFinal')}</p>

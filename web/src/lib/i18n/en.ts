@@ -4,6 +4,8 @@ import type { de } from './de';
 export const en: Record<keyof typeof de, string> = {
   'app.name': 'Project Choice',
   'app.language': 'Language',
+  'app.toDark': 'Dark theme',
+  'app.toLight': 'Light theme',
   'app.footer': 'Allocation by MATWA (optimalmatching.com). Self-hosted, no trackers.',
 
   'common.copy': 'Copy',

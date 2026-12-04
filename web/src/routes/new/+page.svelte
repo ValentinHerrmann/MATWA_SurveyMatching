@@ -158,7 +158,7 @@
                 {t('field.capacity')}
                 <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
               </label>
-              <button type="button" class="btn-ghost text-red-600" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
+              <button type="button" class="btn-ghost text-red-600 dark:text-red-400" onclick={() => projects.splice(i, 1)} aria-label={t('common.remove')}>✕</button>
             </div>
             <textarea class="input mt-2 font-mono" rows="2" placeholder={t('field.projectDescription')} bind:value={p.descriptionMd} maxlength="20000"></textarea>
           </div>

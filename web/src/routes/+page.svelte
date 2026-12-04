@@ -43,6 +43,6 @@
       <input class="input" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
       <button class="btn-secondary">{t('home.open')}</button>
     </form>
-    {#if linkError}<p class="mt-2 text-sm text-red-700">{t('home.badLink')}</p>{/if}
+    {#if linkError}<p class="mt-2 text-sm text-red-700 dark:text-red-400">{t('home.badLink')}</p>{/if}
   </section>
 </div>

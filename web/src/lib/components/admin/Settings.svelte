@@ -69,7 +69,7 @@
     </div>
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
-      {#if saved}<p class="mr-auto text-sm text-emerald-700" role="status">{t('settings.saved')}</p>{/if}
+      {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
       <button class="btn-primary" disabled={act.busy || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>

@@ -77,7 +77,7 @@
           {:else}
             <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
           {/if}
-          <button class="btn-ghost btn-sm text-red-600" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
+          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy || p.referenced} title={p.referenced ? t('projects.referenced') : ''} onclick={() => remove(p)}>{t('common.delete')}</button>
         </div>
       </li>
     {/each}

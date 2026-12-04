@@ -89,7 +89,7 @@
     {#each queue as q, i (i)}
       <div class="text-sm">
         <div class="flex justify-between"><span class="truncate">{q.name}</span><span>{formatBytes(q.size)}</span></div>
-        {#if q.error}<p class="text-red-600">{q.error}</p>{:else}<progress class="w-full" max="1" value={q.progress}></progress>{/if}
+        {#if q.error}<p class="text-red-600 dark:text-red-400">{q.error}</p>{:else}<progress class="w-full" max="1" value={q.progress}></progress>{/if}
       </div>
     {/each}
   </section>
@@ -111,7 +111,7 @@
             {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
           </select>
           <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
-          <button class="btn-ghost btn-sm text-red-600" onclick={() => remove(f)}>{t('common.delete')}</button>
+          <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
         </div>
       </div>
     {:else}

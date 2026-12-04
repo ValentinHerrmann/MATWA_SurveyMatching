@@ -75,7 +75,7 @@
             <td class="px-4 py-3">
               <p class="font-medium">{s.name}</p>
               <p class="mt-0.5 flex flex-wrap gap-1">
-                {#if !s.locked}<span class="badge bg-amber-100 text-amber-800">{t('subs.unlocked')}</span>{/if}
+                {#if !s.locked}<span class="badge bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
                 {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
               </p>
               {#if s.comment}<p class="mt-1 max-w-xs text-xs text-neutral-500 italic">„{s.comment}“</p>{/if}
@@ -92,7 +92,7 @@
                   {s.locked ? t('subs.unlock') : t('subs.lock')}
                 </button>
                 <button class="btn-ghost btn-sm" onclick={() => openEdit(s)}>{t('common.edit')}</button>
-                <button class="btn-ghost btn-sm text-red-600" disabled={act.busy} onclick={() => remove(s)}>{t('common.delete')}</button>
+                <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={act.busy} onclick={() => remove(s)}>{t('common.delete')}</button>
               </div>
             </td>
           </tr>

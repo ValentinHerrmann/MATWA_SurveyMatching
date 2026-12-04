@@ -2,6 +2,8 @@
 export const de = {
   'app.name': 'Projektwahl',
   'app.language': 'Sprache',
+  'app.toDark': 'Dunkles Design',
+  'app.toLight': 'Helles Design',
   'app.footer': 'Zuteilung mit MATWA (optimalmatching.com). Selbst gehostet, keine Tracker.',
 
   'common.copy': 'Kopieren',
