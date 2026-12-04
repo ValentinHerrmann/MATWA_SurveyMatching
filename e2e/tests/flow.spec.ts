@@ -32,6 +32,7 @@ async function shot(page: Page, name: string) {
 interface Created {
   slug: string;
   adminLink: string;
+  adminLinkWithPin: string;
   pin: string;
   accessCode: string;
   resultsCode: string;
@@ -59,9 +60,12 @@ async function createSurvey(page: Page, title: string, projects: [string, number
   await expect(page.getByRole('heading', { name: 'Survey created' })).toBeVisible();
   await page.getByRole('button', { name: 'Show' }).first().click();
   await page.getByRole('button', { name: 'Show' }).first().click();
-  const adminLink = await page.getByRole('textbox', { name: 'Admin link' }).inputValue();
-  const pin = await page.getByRole('textbox', { name: 'PIN' }).inputValue();
+  await page.getByRole('button', { name: 'Show' }).first().click();
+  const adminLink = await page.getByRole('textbox', { name: 'Admin link', exact: true }).inputValue();
+  const adminLinkWithPin = await page.getByRole('textbox', { name: 'Admin link with PIN' }).inputValue();
+  const pin = await page.getByRole('textbox', { name: 'PIN', exact: true }).inputValue();
   const slug = /\/a\/([^#]+)#t=/.exec(adminLink)![1]!;
+  expect(adminLinkWithPin).toBe(`${adminLink}&p=${pin}`);
   const toPath = (u: string) => {
     const url = new URL(u);
     return url.pathname + url.hash;
@@ -70,7 +74,7 @@ async function createSurvey(page: Page, title: string, projects: [string, number
   const resultsLink = toPath(await page.getByRole('textbox', { name: 'Results link' }).inputValue());
   expect(studentLink).toMatch(/#k=[\w-]{43}$/);
   expect(resultsLink).toMatch(/#k=[\w-]{43}$/);
-  return { slug, adminLink, pin, accessCode, resultsCode, studentPath: studentLink, resultsPath: resultsLink };
+  return { slug, adminLink, adminLinkWithPin, pin, accessCode, resultsCode, studentPath: studentLink, resultsPath: resultsLink };
 }
 
 async function studentSubmit(browser: Browser, c: Created, name: string, picks: string[]) {
@@ -121,6 +125,14 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await admin.getByLabel('PIN').fill(c.pin);
   await admin.getByRole('button', { name: 'Sign in' }).click();
   await expect(admin.getByRole('heading', { name: 'Seminar Winter 2026' })).toBeVisible();
+
+  // The link with the PIN signs in directly and leaves neither secret in the URL.
+  const pinCtx = await browser.newContext({ locale: 'en-US' });
+  const pinPage = await pinCtx.newPage();
+  await pinPage.goto(c.adminLinkWithPin);
+  await expect(pinPage.getByRole('heading', { name: 'Seminar Winter 2026' })).toBeVisible();
+  await expect(pinPage).not.toHaveURL(/#/);
+  await pinCtx.close();
 
   // Students cannot submit while in draft.
   const draftCtx = await browser.newContext({ locale: 'en-US' });

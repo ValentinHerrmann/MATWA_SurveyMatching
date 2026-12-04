@@ -83,6 +83,8 @@ export const en: Record<keyof typeof de, string> = {
   'create.forYou': 'Only for you',
   'create.adminLink': 'Admin link',
   'create.adminLinkHint': 'Anyone with this link and the PIN can manage the survey. Do not share it.',
+  'create.adminLinkWithPin': 'Admin link with PIN',
+  'create.adminLinkWithPinHint': 'Signs in directly, without asking for the PIN. Convenient for your own bookmark, but anyone who gets this one link has full access.',
   'create.pin': 'PIN',
   'create.saveWarning': 'The link and PIN are shown only now. They cannot be recovered, not even by the server operator, because they hold the key to your survey\'s encrypted data. Keep them safe!',
   'create.downloadTxt': 'Save as text file',

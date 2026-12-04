@@ -20,3 +20,25 @@ export function studentLink(origin: string, slug: string, key: string | null | u
 export function resultsLink(origin: string, slug: string, key: string | null | undefined): string {
   return `${origin}/r/${slug}${key ? `#k=${key}` : ''}`;
 }
+
+/**
+ * Admin links carry the admin token after `#t=`. Optionally they also carry the PIN after `&p=`, so a single link
+ * logs in without typing the PIN. Like the token, the PIN stays in the fragment and never reaches the server's logs.
+ */
+export function adminLink(origin: string, slug: string, token: string, pin?: string | null): string {
+  return `${origin}/a/${slug}#t=${token}${pin ? `&p=${encodeURIComponent(pin)}` : ''}`;
+}
+
+export function adminCredsFromHash(hash: string): { token: string | null; pin: string | null } {
+  const token = /(?:^#|[#&])t=([A-Za-z0-9_-]+)/.exec(hash)?.[1] ?? null;
+  const p = /(?:^#|[#&])p=([^&]+)/.exec(hash)?.[1];
+  let pin: string | null = null;
+  if (p) {
+    try {
+      pin = decodeURIComponent(p);
+    } catch {
+      pin = p;
+    }
+  }
+  return { token, pin };
+}

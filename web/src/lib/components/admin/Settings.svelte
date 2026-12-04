@@ -7,6 +7,7 @@
   import { downloadText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
+  import { adminLink } from '$lib/links';
   import CopyField from '../CopyField.svelte';
   import Modal from '../Modal.svelte';
   import SurveyFields from '../SurveyFields.svelte';
@@ -21,7 +22,8 @@
   let deleteOpen = $state(false);
   let confirmSlug = $state('');
   const act = new Action();
-  const rotatedLink = $derived(rotated ? `${window.location.origin}/a/${survey.slug}#t=${rotated.adminToken}` : '');
+  const rotatedLink = $derived(rotated ? adminLink(window.location.origin, survey.slug, rotated.adminToken) : '');
+  const rotatedLinkWithPin = $derived(rotated ? adminLink(window.location.origin, survey.slug, rotated.adminToken, rotated.pin) : '');
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -91,12 +93,13 @@
     {#if rotated}
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
       <CopyField label={t('create.pin')} value={rotated.pin} secret />
+      <CopyField label={t('create.adminLinkWithPin')} value={rotatedLinkWithPin} secret hint={t('create.adminLinkWithPinHint')} />
       <p class="alert-warn">{t('create.saveWarning')}</p>
       {#if rekeyed}<p class="alert-warn">{t('settings.rekeyDone')}</p>{/if}
       <button
         class="btn-secondary"
         onclick={() =>
-          downloadText(`survey-${survey.slug}-admin.txt`, `${survey.title}\n\n${t('create.adminLink')}: ${rotatedLink}\n${t('create.pin')}: ${rotated!.pin}\n`)}
+          downloadText(`survey-${survey.slug}-admin.txt`, `${survey.title}\n\n${t('create.adminLink')}: ${rotatedLink}\n${t('create.pin')}: ${rotated!.pin}\n${t('create.adminLinkWithPin')}: ${rotatedLinkWithPin}\n`)}
         >{t('create.downloadTxt')}</button
       >
     {:else}

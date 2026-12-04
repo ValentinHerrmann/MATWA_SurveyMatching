@@ -13,7 +13,8 @@ No more hand-converting priorities into MATWA's number format.
 
 - **Lightweight server:** one container with Node and SQLite. The matching itself happens between
   the creator's browser and MATWA; the server does no heavy work.
-- **No accounts:** each survey gets a secret **admin link + PIN**, shown once at creation.
+- **No accounts:** each survey gets a secret **admin link + PIN**, shown once at creation. An
+  optional **admin link with PIN** (`#t=…&p=…`) signs in with one click; anyone holding it has full access.
 - **Encrypted at rest:** titles, descriptions, projects, names, comments, rankings, codes, results and
   uploaded files are stored encrypted. The keys come from the survey's links, codes and PIN, and the
   server never stores them. Someone with shell access to the server cannot read survey data. See
@@ -222,7 +223,8 @@ upgrade must be deleted by hand.
   logged. The page removes it from the address bar right after reading it.
 - **Student and results links:** they carry their key in the fragment (`#k=…`), sent only as a
   header. Without the full link, the access or results code alone does not open a survey.
-- **PIN:** hashed with scrypt. Five wrong PINs lock the admin login for 15 minutes.
+- **PIN:** hashed with scrypt. The optional "admin link with PIN" puts it in the fragment (`&p=…`) too,
+  so it is not sent in requests or logged either and is removed from the address bar the same way. Five wrong PINs lock the admin login for 15 minutes.
 - **Sessions:** `__Host-` cookies (Secure, HttpOnly, SameSite=Strict), scoped per survey. Changing
   the access code, creating a new link or rotating credentials ends existing sessions.
 - **CSRF:** all mutating requests must carry `Origin: PUBLIC_ORIGIN`.

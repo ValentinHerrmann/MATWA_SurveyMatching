@@ -19,6 +19,7 @@
   import Results from '$components/admin/Results.svelte';
   import Settings from '$components/admin/Settings.svelte';
   import { isSection, type Section } from '$components/admin/sections';
+  import { adminCredsFromHash } from '$lib/links';
 
   const slug = $derived(page.params.slug ?? '');
   // The slug never changes while this page is mounted (a different survey is a full navigation).
@@ -42,10 +43,12 @@
   };
 
   onMount(() => {
-    const m = /(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(window.location.hash);
-    if (m) {
-      token = m[1]!;
-      // Remove the secret from the address bar and history right away.
+    const creds = adminCredsFromHash(window.location.hash);
+    // A link that also carries the PIN (#t=...&p=...) signs in without asking for it.
+    const linkPin = creds.token ? creds.pin : null;
+    if (creds.token) {
+      token = creds.token;
+      // Remove the secrets from the address bar and history right away.
       history.replaceState(history.state, '', `/a/${slug}${window.location.search}`);
     }
     tab = tabFromUrl();
@@ -59,7 +62,10 @@
       } catch (e) {
         const ae = e as ApiError;
         if (ae.status === 404) notFound = true;
-        else needLogin = true;
+        else {
+          needLogin = true;
+          if (linkPin) await signIn(token, linkPin);
+        }
       }
     })();
     return () => window.removeEventListener('popstate', onPop);
@@ -67,15 +73,28 @@
 
   async function login(e: SubmitEvent) {
     e.preventDefault();
-    loginError = null;
     let tok = token;
     if (!tok) {
-      const m = /#t=([A-Za-z0-9_-]+)/.exec(linkInput.trim());
-      tok = m ? m[1]! : linkInput.trim();
+      const raw = linkInput.trim();
+      const hash = raw.includes('#') ? raw.slice(raw.indexOf('#')) : '';
+      tok = adminCredsFromHash(hash).token ?? raw;
     }
+    await signIn(tok, pin);
+  }
+
+  function pastedLinkPin() {
+    const raw = linkInput.trim();
+    if (!pin && raw.includes('#')) {
+      const p = adminCredsFromHash(raw.slice(raw.indexOf('#'))).pin;
+      if (p) pin = p;
+    }
+  }
+
+  async function signIn(tok: string, pinValue: string) {
+    loginError = null;
     busy = true;
     try {
-      await api.post(`/api/admin/${slug}/session`, { token: tok, pin: pin.trim() });
+      await api.post(`/api/admin/${slug}/session`, { token: tok, pin: pinValue.trim() });
       token = '';
       pin = '';
       needLogin = false;
@@ -121,7 +140,7 @@
     {:else}
       <div>
         <label class="label" for="link">{t('admin.linkOrToken')}</label>
-        <input id="link" class="input font-mono" bind:value={linkInput} autocomplete="off" required />
+        <input id="link" class="input font-mono" bind:value={linkInput} oninput={pastedLinkPin} autocomplete="off" required />
       </div>
     {/if}
     <div>
