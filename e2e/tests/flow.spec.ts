@@ -16,8 +16,17 @@ function watchConsole(page: Page): string[] {
   return errors;
 }
 
+/** Documentation screenshots, not assertions: Chromium in CI occasionally fails to capture one. */
 async function shot(page: Page, name: string) {
-  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+      return;
+    } catch (e) {
+      if (attempt === 2) return console.warn(`screenshot '${name}' skipped: ${String(e)}`);
+      await page.waitForTimeout(250);
+    }
+  }
 }
 
 interface Created {
