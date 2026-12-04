@@ -142,8 +142,11 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
 
   // Images of a cancelled option edit are deleted again (they would use up the file quota).
   const count = async () => (await (await page.request.get(`/api/admin/${new URL(page.url()).pathname.split('/')[2]}`)).json()).files.length;
-  const filesBefore = await count();
+  const withSettingsImages = await count();
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Options/ }).click();
+  // Leaving Settings without saving deletes the three images pasted there (Eins, Zwei and the big one).
+  await expect.poll(count).toBe(withSettingsImages - 3);
+  const filesBefore = await count();
   await page.getByRole('button', { name: 'Robotics', exact: true }).click();
   const dialog2 = page.getByRole('dialog');
   await sendImage(dialog2.getByLabel('Description (optional, Markdown)'), 'paste', 'Verworfen.png');
@@ -151,6 +154,35 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   expect(await count()).toBe(filesBefore + 1);
   await dialog2.getByText('Close', { exact: true }).click();
   await expect.poll(count).toBe(filesBefore);
+
+  // An image pasted into a brand-new option belongs to that option and is not listed as a separate attachment.
+  const slug = new URL(page.url()).pathname.split('/')[2];
+  const surveyNow = async () => (await page.request.get(`/api/admin/${slug}`)).json();
+  await page.getByRole('button', { name: /With description and attachments/ }).click();
+  const dialog3 = page.getByRole('dialog');
+  await dialog3.getByLabel('Option title').fill('Mit Bild');
+  await sendImage(dialog3.getByLabel('Description (optional, Markdown)'), 'paste', 'Neu.png');
+  await expect(dialog3.getByLabel('Description (optional, Markdown)')).toHaveValue(/Neu\]\(\/api\/files\//);
+  await dialog3.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog3).toBeHidden();
+  await expect
+    .poll(async () => {
+      const s = await surveyNow();
+      const opt = s.projects.find((x: { title: string }) => x.title === 'Mit Bild');
+      const uuid = /\/api\/files\/([0-9a-f-]{36})/.exec(opt?.descriptionMd ?? '')?.[1];
+      return s.files.find((f: { uuid: string }) => f.uuid === uuid)?.projectId === opt?.id;
+    })
+    .toBe(true);
+  await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: 'Attach file' })).toBeVisible();
+
+  // Settings: an image pasted and then discarded with "Reset" is deleted again.
+  await page.getByRole('link', { name: /^Settings/ }).first().click();
+  const filesBeforeReset = await count();
+  await sendImage(page.getByLabel('Description', { exact: true }), 'paste', 'Weg.png');
+  await expect(page.getByLabel('Description', { exact: true })).toHaveValue(/Weg\]\(\/api\/files\//);
+  expect(await count()).toBe(filesBeforeReset + 1);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect.poll(count).toBe(filesBeforeReset);
   expect(errors).toEqual([]);
 });
 

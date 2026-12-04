@@ -583,6 +583,7 @@ export const en: Record<keyof typeof de, string> = {
   'alloc.progress': 'Variant {done} of {total} done',
   'alloc.needAnswers': 'This needs at least one answer.',
   'alloc.needOptions': 'This needs at least one option.',
+  'alloc.noMethod': 'None of the allocation methods fits this data. Check the places and answers, or use “Advanced”.',
   'alloc.calcError': 'The calculation did not work ({msg}). Please try again in a few minutes.',
   'alloc.resultsTitle': 'Alternatives',
   'alloc.resultsHint': 'Each alternative distributes the places differently. The recommended one is marked – compare it with the others before you publish.',

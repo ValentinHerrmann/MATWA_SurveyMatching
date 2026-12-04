@@ -102,3 +102,25 @@ export function replaceUrls(md: string, map: Map<string, string>): string {
   for (const [from, to] of map) out = out.split(from).join(to);
   return out;
 }
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Removes the images `![…](url)` for the given URLs, with the line break that follows them. */
+export function removeImages(md: string, urls: Iterable<string>): string {
+  let out = md;
+  for (const url of urls) out = out.replace(new RegExp(`!\\[[^\\]\\n]*\\]\\(${escapeRe(url)}\\)\\n?`, 'g'), '');
+  return out;
+}
+
+/** Uuids of uploaded files that the Markdown texts use as embedded images or links. */
+export function embeddedUuids(...mds: (string | null | undefined)[]): Set<string> {
+  const out = new Set<string>();
+  for (const md of mds) for (const m of (md ?? '').matchAll(/\/api\/files\/([0-9a-f-]{36})/gi)) out.add(m[1]!.toLowerCase());
+  return out;
+}
+
+/** The files that are not embedded in any of the texts: the ones to offer as separate attachments. */
+export function withoutEmbedded<T extends { uuid: string }>(files: T[], ...mds: (string | null | undefined)[]): T[] {
+  const used = embeddedUuids(...mds);
+  return used.size ? files.filter((f) => !used.has(f.uuid.toLowerCase())) : files;
+}

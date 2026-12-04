@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import type { PublicConfigDto } from '@matwa/shared';
   import { AdminData } from '$lib/adminData.svelte';
@@ -35,6 +35,10 @@
   let requested = $state<Section | null>(null);
   const due = $derived(survey ? currentStep(survey, data.allocations) : 'options');
   const tab = $derived<Section>(requested ?? due);
+  // Pin the step once the data is there: later reloads (polling, adding the first option) must not switch pages.
+  $effect(() => {
+    if (requested === null && survey) requested = untrack(() => due);
+  });
   const expiresSoon = $derived(survey ? survey.expiresAt - Date.now() < 14 * 86_400_000 : false);
 
   const tabFromUrl = () => sectionFromParam(new URLSearchParams(window.location.search).get('tab'));
@@ -49,7 +53,7 @@
       history.replaceState(history.state, '', `/a/${slug}${window.location.search}`);
     }
     requested = tabFromUrl();
-    const onPop = () => (requested = tabFromUrl());
+    const onPop = () => (requested = tabFromUrl() ?? (data.survey ? currentStep(data.survey, data.allocations) : null));
     window.addEventListener('popstate', onPop);
     (async () => {
       config = await api.get<PublicConfigDto>('/api/config');

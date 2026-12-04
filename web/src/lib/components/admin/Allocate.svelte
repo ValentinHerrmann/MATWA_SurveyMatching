@@ -100,6 +100,7 @@
         await buildInstance();
         algs = await checkInstance(config.matwsUrl, inst!.text);
         selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
+        if (!Object.keys(algs).length) throw new Error(t('alloc.noMethod'));
         const errors = await runAlgorithms(Object.keys(algs));
         if (errors.length === Object.keys(algs).length) throw new Error(errors[0]);
       },

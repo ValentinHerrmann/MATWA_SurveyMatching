@@ -1,8 +1,10 @@
 <script lang="ts">
   import { MAX_CAPACITY, type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
+  import { untrack } from 'svelte';
   import { Action } from '$lib/action.svelte';
-  import { api, ApiError, uploadFile, uploadImage } from '$lib/api';
-  import { uuidFromUrl } from '$lib/markdownImages';
+  import { api, ApiError, uploadFile } from '$lib/api';
+  import { ImageSession } from '$lib/imageSession';
+  import { withoutEmbedded } from '$lib/markdownImages';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
@@ -33,32 +35,16 @@
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
   let uploading = $state(false);
-  // Images uploaded while the editor is open; those the saved text does not use are deleted on close.
-  let sessionUploads: Promise<string | null>[] = [];
+  // Images pasted while the editor is open; those the saved text does not use are deleted on close.
+  const images = new ImageSession(untrack(() => survey.slug), () => editing.id);
   let savedMd: string | null = null;
   let originalMd = '';
 
-  function editorUpload(file: File): Promise<string> {
-    const p = uploadImage(survey.slug, file, editing.id);
-    sessionUploads.push(p.catch(() => null));
-    return p;
-  }
-
   /** Removes images of a cancelled edit (or ones deleted from the text again), so they do not use up the file quota. */
   async function dropUnusedUploads() {
-    const list = sessionUploads;
     const keep = (savedMd ?? '') + '\n' + originalMd;
-    sessionUploads = [];
     savedMd = null;
-    const urls = await Promise.all(list);
-    let removed = false;
-    for (const url of urls) {
-      const uuid = url ? uuidFromUrl(url) : null;
-      if (!uuid || keep.includes(url!)) continue;
-      await api.del(`/api/admin/${survey.slug}/files/${uuid}`).catch(() => {});
-      removed = true;
-    }
-    if (removed) await reload();
+    if (await images.drop(keep)) await reload();
   }
 
   let wasOpen = false;
@@ -97,6 +83,11 @@
     });
     if (!ok) return;
     savedMd = body.descriptionMd;
+    // Images pasted before the option existed were stored without it: hand them over.
+    if (createdId !== null) {
+      await images.assign(createdId, body.descriptionMd);
+      await reload();
+    }
     if (keepOpen && createdId !== null) {
       editing.id = createdId;
       attachInput?.click();
@@ -121,7 +112,10 @@
   let attachInput: HTMLInputElement | undefined = $state();
   let attachProgress = $state<string | null>(null);
   const attach = new Action();
-  const editFiles = $derived<FileDto[]>(editing.id === null ? [] : survey.files.filter((f) => f.projectId === editing.id));
+  // Images embedded in the description are part of the text, not separate attachments (removing one would break it).
+  const editFiles = $derived<FileDto[]>(
+    editing.id === null ? [] : withoutEmbedded(survey.files.filter((f) => f.projectId === editing.id), editing.descriptionMd, originalMd),
+  );
   async function addAttachments(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
@@ -175,7 +169,9 @@
     });
   }
 
-  const fileCount = (id: number) => survey.files.filter((f) => f.projectId === id).length;
+  /** One line of the description as plain text, without Markdown images. */
+  const excerpt = (md: string) => md.replace(/!\[[^\]\n]*\]\([^)\s]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const fileCount = (p: ProjectDto) => withoutEmbedded(survey.files.filter((f) => f.projectId === p.id), p.descriptionMd).length;
   const totalCapacity = $derived(survey.projects.filter((p) => !p.withdrawn).reduce((a, p) => a + p.capacity, 0));
   function setCapacity(p: ProjectDto, input: HTMLInputElement) {
     const n = Number(input.value);
@@ -246,7 +242,7 @@
               <td class="max-w-md px-3 py-2">
                 <button class="text-left font-medium break-words text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
                 {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
-                {#if p.descriptionMd}<p class="line-clamp-1 text-sm text-neutral-500">{p.descriptionMd}</p>{/if}
+                {#if excerpt(p.descriptionMd)}<p class="line-clamp-1 text-sm text-neutral-500">{excerpt(p.descriptionMd)}</p>{/if}
               </td>
               <td class="px-3 py-2">
                 <input
@@ -261,7 +257,7 @@
                 />
               </td>
               <td class="px-3 py-2 text-sm">
-                {#if fileCount(p.id) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p.id) ? t('projects.files', { n: fileCount(p.id) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400">–</span>{/if}
+                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400">–</span>{/if}
               </td>
               <td class="px-3 py-2">
                 <div class="flex flex-wrap justify-end gap-x-4 gap-y-1">
@@ -317,7 +313,7 @@
       {#if preview}<Markdown source={editing.descriptionMd || '—'} />{/if}
       <!-- Stays mounted during preview so running uploads still land in the text. -->
       <div class:hidden={preview}>
-        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} bind:busy={uploading} upload={editorUpload} />
+        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} bind:busy={uploading} upload={images.upload} />
         <p class="hint">{t('field.markdownHint')} {t('field.markdownImageHint')}</p>
       </div>
     </div>

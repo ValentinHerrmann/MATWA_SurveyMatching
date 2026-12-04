@@ -44,6 +44,8 @@
   let el: HTMLTextAreaElement | undefined = $state();
   let dragging = $state(false);
   let pending = $state(0);
+  // How much longer the text gets once the running uploads replace their placeholders.
+  let reserved = 0;
   let error = $state<string | null>(null);
   // Same bytes pasted again reuse the earlier upload (as long as its link is still in the text).
   const byHash = new Map<string, string>();
@@ -74,7 +76,8 @@
     let end = el?.selectionEnd ?? value.length;
     for (const file of images) {
       const name = imageFilename(file);
-      if (value.length - (end - start) + imageMarkdownLength(name) > maxlength) {
+      const final = imageMarkdownLength(name);
+      if (value.length - (end - start) + reserved + final > maxlength) {
         error = t('markdown.tooLong');
         break;
       }
@@ -82,6 +85,8 @@
       const r = insertAt(value, start, end, token);
       value = r.value;
       start = end = r.caret;
+      const extra = Math.max(0, final - token.length);
+      reserved += extra;
       pending += 1;
       process(file, name)
         .then((md) => (value = replacePlaceholder(value, token, md)))
@@ -90,7 +95,10 @@
           const code = (e as ApiError).code;
           error = `${t('markdown.uploadFailed', { name })} ${code ? tError(code) : ''}`.trim();
         })
-        .finally(() => (pending -= 1));
+        .finally(() => {
+          reserved -= extra;
+          pending -= 1;
+        });
     }
     const caret = start;
     queueMicrotask(() => el?.setSelectionRange(caret, caret));
