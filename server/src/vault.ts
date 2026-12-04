@@ -85,6 +85,11 @@ export interface Secrets {
   resultsCode: string | null;
   studentLinkKey: string;
   resultsLinkKey: string;
+  /**
+   * Set when the keys were made by this server version (new survey, or re-encryption). Missing for surveys encrypted by
+   * migration 0002, whose keys were derived from data that used to be stored in plaintext.
+   */
+  freshKeys?: true;
 }
 
 export interface SurveyContent {
@@ -246,7 +251,14 @@ export function newSurveyCrypto(input: NewSurveyInput, adminToken: string) {
   const studentLinkKey = randomLinkKey();
   const resultsLinkKey = randomLinkKey();
   const kp = generateSealKeyPair();
-  const secrets: Secrets = { v: 1, accessCode: input.accessCode, resultsCode: input.resultsCode, studentLinkKey, resultsLinkKey };
+  const secrets: Secrets = {
+    v: 1,
+    accessCode: input.accessCode,
+    resultsCode: input.resultsCode,
+    studentLinkKey,
+    resultsLinkKey,
+    freshKeys: true,
+  };
   const columns = {
     kdf_salt: s.kdf_salt,
     admin_wrap: seal(adminKekForToken(s, adminToken), ka, 'admin-key'),

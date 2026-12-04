@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DecryptError, decryptStream, encryptFileSync, encryptStream, open, randomKey } from '../src/crypto';
+import { normalizeName } from '@matwa/shared';
+import { DecryptError, decryptStream, encryptFileSync, encryptStream, nameTag, open, randomKey } from '../src/crypto';
 import { loadDump } from '../src/db/dump';
 import { openDb } from '../src/db/open';
 import { purgePlaintextBackups } from '../src/jobs/maintenance';
@@ -150,6 +151,8 @@ describe('threat 2: server access does not reveal survey data', () => {
       mkdirSync(join(dir, 'files', '.tmp'), { recursive: true });
       const big = Buffer.alloc(200_000, 'Klartext-Inhalt ');
       for (const f of files) writeFileSync(join(dir, 'files', f.uuid), big);
+      // Plaintext left behind by an interrupted earlier start is shredded.
+      writeFileSync(join(dir, 'files', '.tmp', 'plain-leftover'), 'Klartext-Inhalt');
 
       const up = createTestContext({ dir });
       try {
@@ -169,6 +172,21 @@ describe('threat 2: server access does not reveal survey data', () => {
           expect(body.equals(big)).toBe(true);
         }
         expect(up.deps.db.prepare('SELECT COUNT(*) AS n FROM file_encryption_queue').get()).toEqual({ n: 0 });
+        expect(readdirSync(join(dir, 'files', '.tmp')).filter((f) => f.startsWith('plain-'))).toEqual([]);
+
+        // Keys made during the upgrade are flagged until the survey is re-encrypted.
+        expect(st.keysFromUpgrade).toBe(true);
+        const rk = await admin.post(`/api/admin/${cr.slug}/rekey`);
+        expect(rk.status).toBe(200);
+        const after = await json(await admin.get(`/api/admin/${cr.slug}`));
+        expect(after.keysFromUpgrade).toBe(false);
+        expect(after.legacyLinks).toEqual({ student: false, results: false });
+        expect(after.submissions ?? null).toEqual(st.submissions ?? null);
+        for (const f of after.files) {
+          const body = Buffer.from(await (await admin.get(`/api/files/${f.uuid}`)).arrayBuffer());
+          expect(body.equals(big)).toBe(true);
+        }
+        expect(after.files.map((f: any) => f.filename).sort()).toEqual(st.files.map((f: any) => f.filename).sort());
       } finally {
         up.close();
       }
@@ -358,5 +376,127 @@ describe('file encryption format', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('re-encryption with new keys', () => {
+  it('replaces every key: old links, codes, sessions and database copies stop working; the data survives', async () => {
+    const { admin, slug, adminToken, pin, studentLinkKey, resultsLinkKey } = await populated();
+    const before = await json(await admin.get(`/api/admin/${slug}`));
+    expect(before.keysFromUpgrade).toBe(false);
+    const subsBefore = await json(await admin.get(`/api/admin/${slug}/submissions`));
+    const student = studentClient(ctx, slug);
+    expect((await student.post(`/api/s/${slug}/unlock`, { code: 'ZUGANG-4711' })).status).toBe(204);
+    const results = resultsClient(ctx, slug);
+    expect((await results.post(`/api/r/${slug}/unlock`, { code: 'ERGEBNIS-0815' })).status).toBe(204);
+    const oldRow = ctx.deps.db.prepare('SELECT * FROM surveys WHERE slug = ?').get(slug) as SurveyRow;
+    const oldUuids = before.files.map((f: any) => f.uuid);
+    const pdfBefore = Buffer.from(await (await admin.get(`/api/files/${before.files.find((f: any) => f.filename.endsWith('.pdf')).uuid}`)).arrayBuffer());
+
+    const rk = await admin.post(`/api/admin/${slug}/rekey`);
+    expect(rk.status).toBe(200);
+    const creds = await json(rk);
+    expect(creds.adminToken).not.toBe(adminToken);
+
+    // The caller keeps working with a new session; every other session and credential is gone.
+    const after = await json(await admin.get(`/api/admin/${slug}`));
+    expect(after.studentLinkKey).not.toBe(studentLinkKey);
+    expect(after.resultsLinkKey).not.toBe(resultsLinkKey);
+    expect(after.accessCode).toBe('ZUGANG-4711');
+    expect(await json(await admin.get(`/api/admin/${slug}/submissions`))).toEqual(subsBefore);
+    expect((await student.get(`/api/s/${slug}/survey`)).status).toBe(401);
+    expect((await results.get(`/api/r/${slug}/results`)).status).toBe(401);
+    const fresh = new Client(ctx, '198.51.100.7');
+    expect((await fresh.post(`/api/admin/${slug}/session`, { token: adminToken, pin })).status).toBe(401);
+    expect((await fresh.post(`/api/admin/${slug}/session`, { token: creds.adminToken, pin: creds.pin })).status).toBe(204);
+    const oldLink = new Client(ctx, '198.51.100.8', studentLinkKey);
+    expect((await oldLink.post(`/api/s/${slug}/unlock`, { code: 'ZUGANG-4711' })).status).toBe(401);
+    const newLink = new Client(ctx, '198.51.100.9', after.studentLinkKey);
+    expect((await newLink.post(`/api/s/${slug}/unlock`, { code: 'ZUGANG-4711' })).status).toBe(204);
+
+    // Files were re-encrypted under new names; the old ciphertext is gone and the old admin key opens nothing.
+    for (const u of oldUuids) expect(existsSync(join(ctx.deps.filesDir, u))).toBe(false);
+    const pdf = after.files.find((f: any) => f.filename.endsWith('.pdf'));
+    expect(Buffer.from(await (await admin.get(`/api/files/${pdf.uuid}`)).arrayBuffer()).equals(pdfBefore)).toBe(true);
+    const oldKa = unwrapAdminKey(oldRow, adminToken)!;
+    const newRow = ctx.deps.db.prepare('SELECT * FROM surveys WHERE slug = ?').get(slug) as SurveyRow;
+    expect(() => adminKeys(newRow, oldKa)).toThrow(DecryptError);
+    expect(unwrapAdminKey(newRow, adminToken)).toBeNull();
+    // Name tags ("one submission per name") were recomputed with the new survey key.
+    const newKs = adminKeys(newRow, unwrapAdminKey(newRow, creds.adminToken)!).ks;
+    const tags = ctx.deps.db.prepare('SELECT name_tag FROM submissions WHERE survey_id = ? ORDER BY id').all(newRow.id) as { name_tag: string }[];
+    expect(tags.map((t) => t.name_tag)).toEqual(subsBefore.map((x: any) => nameTag(newKs, normalizeName(x.name))));
+
+    // Published results still list the (renamed) files.
+    const viewer = new Client(ctx, '198.51.100.10', after.resultsLinkKey);
+    expect((await viewer.post(`/api/r/${slug}/unlock`, { code: 'ERGEBNIS-0815' })).status).toBe(204);
+    const res = await json(await viewer.get(`/api/r/${slug}/results`));
+    expect(res.files.map((f: any) => [f.filename, f.missing])).toEqual([['Notenliste.md', false]]);
+    expect(everythingOnDisk(ctx.dir).includes(Buffer.from('Wilhelmina'))).toBe(false);
+  });
+
+  it('refuses while a file upload is in progress', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    ctx.deps.db
+      .prepare(
+        `INSERT INTO files (uuid, survey_id, project_id, visibility, size, status, created_at, meta_enc, key_admin, key_survey, key_results)
+         VALUES ('00000000-0000-4000-8000-000000000000', (SELECT id FROM surveys WHERE slug = ?), NULL, 'both', 1, 'uploading', 0, '1.x', '1.x', '1.x', '1.x')`,
+      )
+      .run(slug);
+    expect((await admin.post(`/api/admin/${slug}/rekey`)).status).toBe(409);
+  });
+});
+
+describe('results link handout and lockout', () => {
+  it('the student link alone does not reveal the results link; unlocking does', async () => {
+    const { admin, slug } = await createSurvey(ctx, { resultsMode: 'public' });
+    await openSurvey(admin, slug);
+    await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' });
+    const st = await json(await admin.get(`/api/admin/${slug}`));
+    const s0 = studentClient(ctx, slug);
+    const sub = await admin.post(`/api/admin/${slug}/submissions`, { name: 'Ada', ranking: [st.projects[0].id], comment: null });
+    expect(sub.status).toBe(201);
+    const inst = await json(await admin.post(`/api/admin/${slug}/instance`, {}));
+    const alloc = await json(
+      await admin.post(`/api/admin/${slug}/allocations`, {
+        instanceHash: inst.instanceHash,
+        seed: inst.seed,
+        algorithm: 'manual',
+        source: 'manual',
+        assignments: (Object.values(inst.studentMap) as number[]).map((sid) => ({ submissionId: sid, projectId: st.projects[0].id })),
+      }),
+    );
+    expect((await admin.post(`/api/admin/${slug}/publish`, { allocationId: alloc.id })).status).toBe(200);
+    const locked = await json(await s0.get(`/api/s/${slug}`));
+    expect(locked.resultsAvailable).toBe(true);
+    expect(locked.resultsLinkKey).toBeNull();
+    expect((await s0.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' })).status).toBe(204);
+    expect((await json(await s0.get(`/api/s/${slug}`))).resultsLinkKey).toBe(st.resultsLinkKey);
+  });
+
+  it('failed public-results unlocks from one client do not lock out other viewers', async () => {
+    const { admin, slug } = await createSurvey(ctx, { resultsMode: 'public' });
+    await openSurvey(admin, slug);
+    await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' });
+    const st = await json(await admin.get(`/api/admin/${slug}`));
+    await admin.post(`/api/admin/${slug}/submissions`, { name: 'Ada', ranking: [st.projects[0].id], comment: null });
+    const inst = await json(await admin.post(`/api/admin/${slug}/instance`, {}));
+    const alloc = await json(
+      await admin.post(`/api/admin/${slug}/allocations`, {
+        instanceHash: inst.instanceHash,
+        seed: inst.seed,
+        algorithm: 'manual',
+        source: 'manual',
+        assignments: (Object.values(inst.studentMap) as number[]).map((sid) => ({ submissionId: sid, projectId: st.projects[0].id })),
+      }),
+    );
+    await admin.post(`/api/admin/${slug}/publish`, { allocationId: alloc.id });
+    for (let i = 0; i < 40; i++) {
+      const attacker = new Client(ctx, `192.0.2.${i + 1}`);
+      await attacker.post(`/api/r/${slug}/unlock`, {});
+    }
+    const viewer = resultsClient(ctx, slug);
+    expect((await viewer.post(`/api/r/${slug}/unlock`, {})).status).toBe(204);
+    expect((await viewer.get(`/api/r/${slug}/results`)).status).toBe(200);
   });
 });

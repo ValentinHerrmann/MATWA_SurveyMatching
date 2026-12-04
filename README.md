@@ -148,7 +148,14 @@ survey.
 - **No recovery:** a lost admin link + PIN cannot be restored, not even by the operator. There is no
   `reset-admin` command, because it would let the operator take over surveys.
 - **Leftovers:** SQLite runs with `secure_delete`, and the upgrade to encryption rewrites the database
-  (`VACUUM`), so freed pages hold no old plaintext.
+  (`VACUUM`), so freed pages hold no old plaintext. Plaintext files and backups from before the upgrade
+  are overwritten with zeros before they are deleted. This is best effort: SSDs (wear levelling),
+  copy-on-write filesystems and disk snapshots can still hold old copies of those blocks.
+- **Re-encryption:** **Settings → Admin access → Re-encrypt with new keys** replaces every key of a
+  survey and re-encrypts all of its data and files. It issues a new admin link, PIN, survey link and
+  results link. Use it if a link, a code or a copy of the server data may have leaked. Rotating a link
+  or the admin credentials only re-wraps the existing keys, which stops the old link from working but
+  does not help against someone who already holds a key.
 - **Formats:** AES-256-GCM; scrypt for keys derived from codes; HKDF-SHA256 for keys derived from tokens;
   X25519 sealed boxes for submissions. Files are encrypted in 64 KiB chunks, so truncation and
   tampering are detected.
@@ -164,9 +171,11 @@ That is true of every web application in which the server renders the client.
 
 **Surveys created before the upgrade** are encrypted automatically at the first start of the new
 version. Links handed out earlier (without `#k=`) keep working, but behind them the data is protected
-only by the access or results code, which the operator could see before the upgrade. The dashboard
-shows a warning for such surveys. **New survey link** / **New results link** (or changing the code)
-ends the old links. Backups written before the upgrade contain plaintext. They are deleted
+only by the access or results code, which the operator could see before the upgrade. **New survey
+link** / **New results link** (or changing the code) ends the old links. The keys themselves were
+derived during the upgrade from data that was stored in plaintext (the admin token hash and the
+codes), so a database copy from before the upgrade can still unlock such a survey until it is
+**re-encrypted with new keys**. The dashboard shows a warning for these surveys until then. Backups written before the upgrade contain plaintext. They are deleted
 automatically `PLAINTEXT_BACKUP_GRACE_DAYS` (default 7) after the upgrade, or right away with
 `docker compose exec app node dist/cli.js purge-plaintext-backups`. Off-site copies made before the
 upgrade must be deleted by hand.

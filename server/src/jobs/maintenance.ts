@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppDeps } from '../deps';
 import { pruneBackups, vacuumInto } from '../db/migrate';
 import type { DB } from '../db/open';
-import { deleteSurvey, isUuid, unlinkQuiet } from '../storage';
+import { deleteSurvey, isUuid, shredSync, unlinkQuiet } from '../storage';
 
 const HOUR = 3_600_000;
 
@@ -74,7 +74,7 @@ export function purgePlaintextBackups(db: DB, backupDir: string, now: number, gr
     if (!/^[\w.-]+\.db$/.test(f)) continue;
     const p = join(backupDir, f);
     if (existsSync(p)) {
-      rmSync(p, { force: true });
+      shredSync(p);
       removed.push(f);
     }
   }

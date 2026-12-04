@@ -46,17 +46,28 @@ function linkKeyOf(c: Context): string | null {
 /**
  * Shared brute-force protection for access and results codes: only failures count. `attempt` returns the unlocked key
  * or null; a wrong link key and a wrong code are indistinguishable to the caller.
+ *
+ * The survey-wide limit guards a guessable code against attackers spread over many IPs. Without a code (public
+ * results) there is nothing guessable, only the 256-bit link key, so failures count per IP only: otherwise anyone who
+ * knows the slug could lock every viewer out of public results.
  */
-function checkCode(deps: AppDeps, ip: string, survey: SurveyRow, kind: 'access' | 'results', attempt: () => Buffer | null): Buffer {
+function checkCode(
+  deps: AppDeps,
+  ip: string,
+  survey: SurveyRow,
+  kind: 'access' | 'results',
+  attempt: () => Buffer | null,
+  surveyWide = true,
+): Buffer {
   const kIp = `codefail:${kind}:${survey.id}:${ip}`;
   const kSurvey = `codefail:${kind}:${survey.id}`;
   const r1 = deps.limiter.check(kIp, LIMITS.codeFailIpSurvey.limit);
-  const r2 = deps.limiter.check(kSurvey, LIMITS.codeFailSurvey.limit);
+  const r2 = surveyWide ? deps.limiter.check(kSurvey, LIMITS.codeFailSurvey.limit) : 0;
   if (r1 || r2) throw rateLimited(Math.max(r1, r2));
   const key = attempt();
   if (!key) {
     deps.limiter.hit(kIp, LIMITS.codeFailIpSurvey.windowMs);
-    deps.limiter.hit(kSurvey, LIMITS.codeFailSurvey.windowMs);
+    if (surveyWide) deps.limiter.hit(kSurvey, LIMITS.codeFailSurvey.windowMs);
     throw new ApiError(401, 'UNAUTHORIZED', 'Wrong code');
   }
   return key;
@@ -87,15 +98,16 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
       closesAt: survey.closes_at,
       timezone: survey.timezone,
       resultsAvailable,
-      resultsLinkKey: resultsAvailable && info ? info.resultsLinkKey : null,
+      // Only for students who unlocked the survey: the student link alone must not open the results.
+      resultsLinkKey: resultsAvailable && info && keys ? info.resultsLinkKey : null,
       unlocked: keys !== null,
     };
     return c.json(body);
   });
 
   app.post('/api/s/:slug/unlock', async (c) => {
-    const survey = loadSurvey(deps, c.req.param('slug'));
     const { code } = await readJson(c, codeSchema);
+    const survey = loadSurvey(deps, c.req.param('slug'));
     const linkKey = linkKeyOf(c);
     const ks = checkCode(deps, clientIp(c, deps.config), survey, 'access', () => unlockStudent(survey, linkKey, code.trim()));
     startAccessSession(c, deps, survey, 'student', ks);
@@ -138,13 +150,13 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.post('/api/s/:slug/submissions', async (c) => {
+    const body = await readJson(c, studentSubmissionSchema);
     const survey = loadSurvey(deps, c.req.param('slug'));
     const ks = accessKey(c, deps, survey, 'student');
     if (!ks) throw new ApiError(401, 'UNAUTHORIZED', 'Access code required');
     const ip = clientIp(c, deps.config);
     const retry = deps.limiter.consume(`submit:${ip}`, LIMITS.submitIp.limit, LIMITS.submitIp.windowMs);
     if (retry) throw rateLimited(retry);
-    const body = await readJson(c, studentSubmissionSchema);
     const now = deps.now();
     if (!acceptsSubmissions(survey, now)) throw new ApiError(403, 'CLOSED', 'This survey does not accept submissions');
 
@@ -221,11 +233,18 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.post('/api/r/:slug/unlock', async (c) => {
+    const { code } = await readJson(c, resultsUnlockSchema);
     const survey = loadSurvey(deps, c.req.param('slug'));
     if (survey.results_mode === 'private' || survey.status !== 'published') throw notFound();
-    const { code } = await readJson(c, resultsUnlockSchema);
     const linkKey = linkKeyOf(c);
-    const kr = checkCode(deps, clientIp(c, deps.config), survey, 'results', () => unlockResults(survey, linkKey, (code ?? '').trim()));
+    const kr = checkCode(
+      deps,
+      clientIp(c, deps.config),
+      survey,
+      'results',
+      () => unlockResults(survey, linkKey, (code ?? '').trim()),
+      survey.results_mode === 'code',
+    );
     startAccessSession(c, deps, survey, 'results', kr);
     return c.body(null, 204);
   });

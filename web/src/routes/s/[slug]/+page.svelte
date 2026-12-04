@@ -117,10 +117,8 @@
       <h1 class="text-xl font-semibold">{info.title ?? t('student.protectedTitle')}</h1>
       <StateBadge state={info.effectiveState} />
     </div>
-    <CodeForm endpoint="/api/s/{slug}/unlock" headers={keyHeaders} label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={loadSurvey} />
-    {#if info.resultsAvailable}
-      <p class="mt-4 text-center text-sm"><a class="text-brand-600 dark:text-brand-300 underline" href={resultsHref}>{t('student.toResults')}</a></p>
-    {/if}
+    <!-- Reload the info after unlocking: the results link (with its key) is only handed out to unlocked students. -->
+    <CodeForm endpoint="/api/s/{slug}/unlock" headers={keyHeaders} label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={load} />
   </div>
 {:else if receipt}
   <div class="space-y-4">

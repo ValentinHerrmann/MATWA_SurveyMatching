@@ -5,7 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { linkKeyFromHash, linkKeyHeaders } from '$lib/links';
   import { formatDate } from '$lib/format';
-  import { i18n, t } from '$lib/i18n/index.svelte';
+  import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
   import Markdown from '$components/Markdown.svelte';
@@ -24,6 +24,7 @@
   let meta = $state<ResultsInfoDto | null>(null);
   let results = $state<Results | null>(null);
   let notFound = $state(false);
+  let unlockError = $state<string | null>(null);
   let query = $state('');
   // Secret part of the link (#k=...); sent as a header, never as part of a URL.
   let keyHeaders = $state<Record<string, string>>({});
@@ -39,8 +40,10 @@
         // Public results: the link key alone opens them; this starts a session so files can be opened too.
         try {
           await api.post(`/api/r/${slug}/unlock`, {}, keyHeaders);
-        } catch {
-          meta = { ...m, linkStatus: 'invalid' };
+        } catch (e) {
+          // Only a rejected key means the link is wrong; anything else (e.g. too many attempts) is shown as it is.
+          if ((e as ApiError).status === 401) meta = { ...m, linkStatus: 'invalid' };
+          else unlockError = tError((e as ApiError).code);
           return;
         }
         await loadResults();
@@ -88,6 +91,8 @@
     <h1 class="mb-3 text-xl font-semibold">{meta.title ?? t('results.title')}</h1>
     <CodeForm endpoint="/api/r/{slug}/unlock" headers={keyHeaders} label={t('results.enterCode')} submit={t('results.show')} onunlocked={loadResults} />
   </div>
+{:else if !results && unlockError}
+  <div class="card mx-auto max-w-lg text-center"><p class="alert-error" role="alert">{unlockError}</p></div>
 {:else if !results}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}

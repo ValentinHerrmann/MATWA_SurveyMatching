@@ -305,6 +305,11 @@ export interface AdminSurveyDto {
   resultsLinkKey: string;
   /** Links issued before encryption (without `#k=`) still work for this survey. */
   legacyLinks: { student: boolean; results: boolean };
+  /**
+   * The survey existed before encryption at rest and still uses the keys made during the upgrade. Anyone with a database
+   * copy from before the upgrade can derive them; re-encrypting the survey (new keys and links) ends that.
+   */
+  keysFromUpgrade: boolean;
   publishedAllocationId: number | null;
   publishedAt: number | null;
   publishedStale: boolean;

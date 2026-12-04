@@ -17,6 +17,7 @@
   let f = $state(untrack(() => surveyFormFrom(survey)));
   let saved = $state(false);
   let rotated = $state<{ adminToken: string; pin: string } | null>(null);
+  let rekeyed = $state(false);
   let deleteOpen = $state(false);
   let confirmSlug = $state('');
   const act = new Action();
@@ -56,6 +57,15 @@
     await act.run(async () => (rotated = await api.post(`/api/admin/${survey.slug}/credentials/rotate`)));
   }
 
+  async function rekey() {
+    if (!confirm(t('settings.rekeyConfirm'))) return;
+    await act.run(async () => {
+      rotated = await api.post(`/api/admin/${survey.slug}/rekey`);
+      rekeyed = true;
+      await reload();
+    });
+  }
+
   async function del() {
     deleteOpen = false;
     if (await act.run(() => api.del(`/api/admin/${survey.slug}`, { confirmSlug: confirmSlug.trim() }))) await goto('/');
@@ -82,6 +92,7 @@
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
       <CopyField label={t('create.pin')} value={rotated.pin} secret />
       <p class="alert-warn">{t('create.saveWarning')}</p>
+      {#if rekeyed}<p class="alert-warn">{t('settings.rekeyDone')}</p>{/if}
       <button
         class="btn-secondary"
         onclick={() =>
@@ -89,7 +100,10 @@
         >{t('create.downloadTxt')}</button
       >
     {:else}
-      <button class="btn-secondary" onclick={rotate}>{t('settings.rotate')}</button>
+      <button class="btn-secondary" disabled={act.busy} onclick={rotate}>{t('settings.rotate')}</button>
+      <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rekeyHint')}</p>
+      {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
+      <button class="btn-secondary" disabled={act.busy} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
     {/if}
   </section>
 

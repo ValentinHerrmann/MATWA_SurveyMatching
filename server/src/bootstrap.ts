@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Config } from './config';
@@ -9,7 +9,7 @@ import type { Logger } from './log';
 import lock from './migrations/migrations.lock.json';
 import { migrations } from './migrations/index';
 import { encryptFileSync, fromB64u, hasFileMagic, FILE_MAGIC } from './crypto';
-import { ensureStorageDirs, filePath, isUuid, unlinkQuiet } from './storage';
+import { ensureStorageDirs, filePath, isUuid, shredSync, unlinkQuiet } from './storage';
 
 export interface DataPaths {
   dbPath: string;
@@ -51,24 +51,33 @@ function readHead(path: string, n: number): Buffer {
 }
 
 /**
- * Encrypt files that were stored in plaintext before migration 0002. The migration queued each file's key; a file is
- * encrypted to a temp name, renamed over the original, then its queue entry (the only plaintext copy of the key) is
- * deleted. Re-running after a crash is safe: files that already carry the encrypted-file magic are skipped.
+ * Encrypt files that were stored in plaintext before migration 0002. The migration queued each file's key. Per file:
+ * encrypt into a temp file, keep the plaintext reachable through a hard link in .tmp/plain-*, rename the encrypted file
+ * over the original, overwrite the plaintext (via the link) and delete it, then drop the queue entry (the only plaintext
+ * copy of the key). Re-running after a crash is safe: encrypted files (magic) are skipped and leftover plaintext links
+ * are shredded first.
  */
 export function encryptQueuedFiles(db: DB, filesDir: string, log: Logger): number {
+  const tmpDir = join(filesDir, '.tmp');
+  for (const f of readdirSync(tmpDir)) if (f.startsWith('plain-')) shredSync(join(tmpDir, f));
   const queue = db.prepare('SELECT uuid, file_key FROM file_encryption_queue ORDER BY uuid').all() as { uuid: string; file_key: string }[];
   let done = 0;
   for (const q of queue) {
     const path = isUuid(q.uuid) ? filePath(filesDir, q.uuid) : null;
     if (path && existsSync(path) && !hasFileMagic(readHead(path, FILE_MAGIC.length))) {
-      const tmp = join(filesDir, '.tmp', `enc-${randomUUID()}`);
+      const tmp = join(tmpDir, `enc-${randomUUID()}`);
+      const plain = join(tmpDir, `plain-${q.uuid}`);
       try {
         encryptFileSync(path, tmp, fromB64u(q.file_key));
+        unlinkQuiet(plain);
+        linkSync(path, plain);
         renameSync(tmp, path);
       } catch (e) {
         unlinkQuiet(tmp);
         throw e;
       }
+      // Zero the plaintext blocks before freeing them, so they cannot be recovered from free disk space.
+      shredSync(plain);
       done++;
     }
     db.prepare('DELETE FROM file_encryption_queue WHERE uuid = ?').run(q.uuid);

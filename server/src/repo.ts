@@ -403,6 +403,7 @@ export function adminSurveyDto(view: AdminView, now: number): AdminSurveyDto {
     studentLinkKey: secrets.studentLinkKey,
     resultsLinkKey: secrets.resultsLinkKey,
     legacyLinks: { student: s.student_wrap_legacy !== null, results: s.results_wrap_legacy !== null },
+    keysFromUpgrade: secrets.freshKeys !== true,
     publishedAllocationId: s.published_allocation_id,
     publishedAt: s.published_at,
     publishedStale: isPublishedStale(view),

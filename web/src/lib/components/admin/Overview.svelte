@@ -91,6 +91,9 @@
     {#if survey.legacyLinks.student || survey.legacyLinks.results}
       <p class="alert-warn">{t('overview.legacyLinks')}</p>
     {/if}
+    {#if survey.keysFromUpgrade}
+      <p class="alert-warn">{t('overview.keysFromUpgrade')}</p>
+    {/if}
     <CopyField label={t('create.studentLink')} value={sLink} />
     <CopyField label={t('field.accessCode')} value={survey.accessCode} />
     <CopyField label={t('create.resultsLink')} value={rLink} hint={t(`resultsMode.${survey.resultsMode}.hint`)} />

@@ -49,6 +49,7 @@ import {
 } from '../repo';
 import { clientIp, LIMITS } from '../security';
 import { dropSessions, endAdminSession, requireAdmin, startAdminSession } from '../sessions';
+import { rekeySurvey } from '../rekey';
 import { deleteSurvey } from '../storage';
 import {
   adminKekForToken,
@@ -129,6 +130,8 @@ export function buildSnapshot(view: AdminView, allocationId: number, now: number
 
 export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   const db = deps.db;
+  // Write routes read the request body BEFORE loading the survey and its keys: after that, no await may come before the
+  // write, so a concurrent change (code change, link rotation, re-encryption) cannot slip in between.
   const adminView = (c: Context): AdminView => {
     const { survey, keys } = requireAdmin(c, deps);
     return new AdminView(db, survey, keys);
@@ -192,35 +195,47 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   /**
+   * Re-encrypt the survey under new keys (see rekey.ts). Issues a new admin link + PIN and new survey and results links;
+   * every old link and session stops working.
+   */
+  app.post('/api/admin/:slug/rekey', async (c) => {
+    const view = adminView(c);
+    const { adminToken, pin, keys, epoch } = await rekeySurvey(deps, view);
+    startAdminSession(c, deps, { ...view.survey, admin_epoch: epoch }, keys.ka);
+    return c.json({ adminToken, pin });
+  });
+
+  /**
    * New student or results link key. Old links (including legacy links without a key) stop working and existing
    * sessions of that kind end.
    */
   app.post('/api/admin/:slug/links/rotate', async (c) => {
+    const { target } = await readJson(c, linkRotateSchema);
     const view = adminView(c);
     const { survey, keys } = view;
-    const { target } = await readJson(c, linkRotateSchema);
     const secrets = view.secrets();
     const title = view.content().title;
     const next: Secrets = { ...secrets };
     if (target === 'student') next.studentLinkKey = randomLinkKey();
     else next.resultsLinkKey = randomLinkKey();
     immediate(db, () => {
+      let changes: number;
       if (target === 'student') {
-        db.prepare(
+        changes = db.prepare(
           `UPDATE surveys SET secrets_enc = ?, student_wrap = ?, student_wrap_legacy = NULL, student_info_enc = ?,
-             access_epoch = access_epoch + 1, rev = rev + 1, updated_at = ? WHERE id = ?`,
+             access_epoch = access_epoch + 1, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ?`,
         ).run(
           sealSecrets(keys.ka, next),
           sealStudentWrap(survey, keys.ks, next.studentLinkKey, next.accessCode),
           sealStudentInfo(survey, next.studentLinkKey, title, next.resultsLinkKey),
           deps.now(),
           survey.id,
-        );
-        dropSessions(db, survey.id, 'student');
+          survey.rev,
+        ).changes;
       } else {
-        db.prepare(
+        changes = db.prepare(
           `UPDATE surveys SET secrets_enc = ?, results_wrap = ?, results_wrap_legacy = NULL, results_info_enc = ?,
-             student_info_enc = ?, results_epoch = results_epoch + 1, rev = rev + 1, updated_at = ? WHERE id = ?`,
+             student_info_enc = ?, results_epoch = results_epoch + 1, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ?`,
         ).run(
           sealSecrets(keys.ka, next),
           sealResultsWrap(survey, keys.kr, survey.results_mode, next.resultsLinkKey, next.resultsCode),
@@ -228,9 +243,11 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
           sealStudentInfo(survey, next.studentLinkKey, title, next.resultsLinkKey),
           deps.now(),
           survey.id,
-        );
-        dropSessions(db, survey.id, 'results');
+          survey.rev,
+        ).changes;
       }
+      if (changes !== 1) throw new ApiError(409, 'STALE_REVISION', 'The survey was changed meanwhile; reload');
+      dropSessions(db, survey.id, target);
     });
     return c.json(dto(view));
   });
@@ -239,9 +256,9 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   app.get('/api/admin/:slug', (c) => c.json(adminSurveyDto(adminView(c), deps.now())));
 
   app.patch('/api/admin/:slug', async (c) => {
+    const body = await readJson(c, patchSurveySchema);
     const view = adminView(c);
     const { survey, keys } = view;
-    const body = await readJson(c, patchSurveySchema);
     const now = deps.now();
     if (body.rev !== survey.rev) throw new ApiError(409, 'STALE_REVISION', 'The survey was changed meanwhile; reload');
     const content = view.content();
@@ -311,9 +328,9 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.post('/api/admin/:slug/transition', async (c) => {
+    const { to } = await readJson(c, transitionSchema);
     const view = adminView(c);
     const { survey } = view;
-    const { to } = await readJson(c, transitionSchema);
     const now = deps.now();
     const invalid = (reason: string) => new ApiError(409, 'INVALID_TRANSITION', reason, { reason });
     if (to === 'open') {
@@ -328,8 +345,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.delete('/api/admin/:slug', async (c) => {
-    const { survey } = requireAdmin(c, deps);
     const { confirmSlug } = await readJson(c, deleteSurveySchema);
+    const { survey } = requireAdmin(c, deps);
     if (confirmSlug !== survey.slug) throw new ApiError(422, 'VALIDATION', 'Confirmation does not match');
     deleteSurvey(deps, survey.id);
     deps.log.info('survey.deleted', { slug: survey.slug });
@@ -338,8 +355,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
 
   // ------------------------------------------------------------------ projects
   app.post('/api/admin/:slug/projects', async (c) => {
-    const { survey, keys } = requireAdmin(c, deps);
     const body = await readJson(c, projectInputSchema);
+    const { survey, keys } = requireAdmin(c, deps);
     const now = deps.now();
     const enc = sealProject(keys.ks, cleanDisplayName(body.title), body.descriptionMd);
     const id = immediate(db, () => {
@@ -356,11 +373,11 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.patch('/api/admin/:slug/projects/:id', async (c) => {
+    const body = await readJson(c, patchProjectSchema);
     const { survey, keys } = requireAdmin(c, deps);
     const meta = getProjectMeta(db, survey.id, parseId(c.req.param('id')));
     if (!meta) throw notFound();
     const project = decryptProject(meta, keys.ks);
-    const body = await readJson(c, patchProjectSchema);
     const now = deps.now();
     db.prepare(`UPDATE projects SET content_enc = ?, capacity = ?, withdrawn_at = ?, updated_at = ? WHERE id = ?`).run(
       sealProject(
@@ -377,8 +394,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.put('/api/admin/:slug/projects/order', async (c) => {
-    const { survey } = requireAdmin(c, deps);
     const { ids } = await readJson(c, projectOrderSchema);
+    const { survey } = requireAdmin(c, deps);
     const existing = listProjectMeta(db, survey.id).map((p) => p.id);
     if (ids.length !== existing.length || new Set(ids).size !== ids.length || !ids.every((i) => existing.includes(i))) {
       throw new ApiError(422, 'VALIDATION', 'Order must contain every project exactly once');
@@ -407,9 +424,9 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   app.get('/api/admin/:slug/submissions', (c) => c.json(adminView(c).submissions()));
 
   app.post('/api/admin/:slug/submissions', async (c) => {
+    const body = await readJson(c, adminSubmissionCreateSchema);
     const view = adminView(c);
     const { survey, keys } = view;
-    const body = await readJson(c, adminSubmissionCreateSchema);
     validateRankingProjects(deps, survey.id, body.ranking);
     const now = deps.now();
     const name = cleanDisplayName(body.name);
@@ -435,12 +452,12 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.patch('/api/admin/:slug/submissions/:id', async (c) => {
+    const body = await readJson(c, adminSubmissionPatchSchema);
     const view = adminView(c);
     const { survey, keys } = view;
     const id = parseId(c.req.param('id'));
     const sub = view.submissions().find((s) => s.id === id);
     if (!sub) throw notFound();
-    const body = await readJson(c, adminSubmissionPatchSchema);
     if (body.ranking) validateRankingProjects(deps, survey.id, body.ranking);
     const now = deps.now();
     const name = body.name !== undefined ? cleanDisplayName(body.name) : sub.name;
@@ -500,8 +517,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
 
   // ------------------------------------------------------------------ matching
   app.post('/api/admin/:slug/instance', async (c) => {
-    const view = adminView(c);
     const body = await readJson(c, instanceRequestSchema);
+    const view = adminView(c);
     const seed = body.seed ?? randomToken(9);
     try {
       const { built, hash } = buildSurveyInstance(db, view.survey.id, seed, view.submissions());
@@ -525,9 +542,9 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   app.get('/api/admin/:slug/allocations', (c) => c.json(listAllocations(adminView(c))));
 
   app.post('/api/admin/:slug/allocations', async (c) => {
+    const body = await readJson(c, createAllocationSchema);
     const view = adminView(c);
     const { survey, keys } = view;
-    const body = await readJson(c, createAllocationSchema);
     let raw: string | null = null;
     if (body.rawResult !== undefined) {
       raw = JSON.stringify({ v: 1, data: body.rawResult });
@@ -614,9 +631,9 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   });
 
   app.post('/api/admin/:slug/publish', async (c) => {
+    const { allocationId } = await readJson(c, publishSchema);
     const view = adminView(c);
     const { survey, keys } = view;
-    const { allocationId } = await readJson(c, publishSchema);
     const now = deps.now();
     const state = effectiveState(survey, now);
     if (!['closed', 'deadline_passed', 'published'].includes(state)) {

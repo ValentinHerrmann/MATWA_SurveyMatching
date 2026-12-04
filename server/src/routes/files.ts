@@ -161,10 +161,10 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
   };
 
   app.patch('/api/admin/:slug/files/:uuid', async (c) => {
+    const body = await readJson(c, patchFileSchema);
     const { survey, keys } = requireAdmin(c, deps);
     const access: FileAccess = { tier: 'admin', ka: keys.ka };
     const f = loadOwnFile(survey.id, c.req.param('uuid'), access);
-    const body = await readJson(c, patchFileSchema);
     if (body.projectId !== undefined && body.projectId !== null && !getProjectMeta(db, survey.id, body.projectId)) {
       throw new ApiError(422, 'VALIDATION', 'Unknown project');
     }
