@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import {
   adminLoginSchema,
+  adminSubmissionBulkSchema,
   adminSubmissionCreateSchema,
   adminSubmissionPatchSchema,
   cleanDisplayName,
@@ -21,6 +22,7 @@ import {
   transitionSchema,
   MAX_PROJECTS,
   type AllocationStats,
+  type BulkSubmissionResultDto,
   type InstanceDto,
   type PublishedSnapshot,
 } from '@matwa/shared';
@@ -449,6 +451,62 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       if (isUniqueViolation(e)) throw nameTaken();
       throw e;
     }
+  });
+
+  app.post('/api/admin/:slug/submissions/bulk', async (c) => {
+    const body = await readJson(c, adminSubmissionBulkSchema);
+    const view = adminView(c);
+    const { survey, keys } = view;
+    const active = new Set(listProjectMeta(db, survey.id, true).map((p) => p.id));
+    body.items.forEach((item, index) => {
+      for (const pid of item.ranking) {
+        if (!active.has(pid)) {
+          throw new ApiError(422, 'VALIDATION', `Unknown or withdrawn project ${pid}`, [{ path: ['items', index, 'ranking'] }]);
+        }
+      }
+    });
+    const now = deps.now();
+    const prepared = body.items.map((item) => {
+      const name = cleanDisplayName(item.name);
+      return {
+        tag: nameTag(keys.ks, normalizeName(name)),
+        dataEnc: sealSubmission(survey.sub_public_key, { name, comment: item.comment ?? null, ranking: item.ranking }),
+      };
+    });
+    const result: BulkSubmissionResultDto = immediate(db, () => {
+      const out: BulkSubmissionResultDto = { created: 0, updated: 0, skipped: [] };
+      const existing = new Map(
+        (db.prepare('SELECT id, name_tag FROM submissions WHERE survey_id = ?').all(survey.id) as { id: number; name_tag: string }[]).map(
+          (r) => [r.name_tag, r.id],
+        ),
+      );
+      const seen = new Set<string>();
+      const toInsert: number[] = [];
+      const toUpdate: { index: number; id: number }[] = [];
+      prepared.forEach((p, index) => {
+        if (seen.has(p.tag)) return out.skipped.push({ index, code: 'DUPLICATE' });
+        seen.add(p.tag);
+        const id = existing.get(p.tag);
+        if (id === undefined) toInsert.push(index);
+        else if (body.onConflict === 'overwrite') toUpdate.push({ index, id });
+        else out.skipped.push({ index, code: 'NAME_TAKEN' });
+      });
+      if (existing.size + toInsert.length > deps.config.maxSubmissions) {
+        throw new ApiError(429, 'QUOTA_EXCEEDED', 'Too many submissions');
+      }
+      const ins = db.prepare(
+        `INSERT INTO submissions (survey_id, name_tag, data_enc, locked, source, created_at, updated_at)
+         VALUES (?, ?, ?, 1, 'admin', ?, ?)`,
+      );
+      for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, now, now);
+      // An imported answer replaces the old one completely: locked and marked as entered by the admin, as on create.
+      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = 1, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
+      for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, now, id, survey.id);
+      out.created = toInsert.length;
+      out.updated = toUpdate.length;
+      return out;
+    });
+    return c.json(result);
   });
 
   app.patch('/api/admin/:slug/submissions/:id', async (c) => {

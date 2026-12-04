@@ -191,7 +191,11 @@
           </div>
         {/if}
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <p class="text-xs text-neutral-500">{t('student.draftSaved')}</p>
+          <p class="max-w-prose text-xs text-neutral-500">
+            {t('student.draftSaved')}
+            {t('legal.studentHint')}
+            <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
+          </p>
           <button class="btn-primary px-6 py-2.5" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
         </div>
       </section>

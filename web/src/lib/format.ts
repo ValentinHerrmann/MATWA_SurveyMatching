@@ -45,3 +45,17 @@ export function downloadText(filename: string, text: string, type = 'text/plain'
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Runs `fn` for every item with at most `limit` calls in flight; reports progress after each one. */
+export async function runPool<T>(items: T[], fn: (item: T) => Promise<unknown>, onProgress?: (done: number) => void, limit = 4): Promise<void> {
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++]!;
+      await fn(item);
+      onProgress?.(++done);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}

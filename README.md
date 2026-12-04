@@ -66,6 +66,42 @@ are never imported; they are always generated.
 }
 ```
 
+## The dashboard
+
+The admin dashboard follows the workflow. A sidebar groups the sections into **Prepare** (projects, files), **Collect**
+(submissions) and **Allocate** (matching, results), with live counts. A **Next step** bar above it always offers the
+one action that fits the survey's state: open, share the links, close, compute the matching, publish. Lists are compact
+tables that stay usable with hundreds of students: search, filters, sorting, multi-select with bulk lock/unlock/delete,
+and a demand table that shows how often each project was ranked 1st, 2nd and 3rd.
+
+## Importing and exporting submissions
+
+**Import** (*Submissions → Import submissions*): upload a CSV, TSV or text file, or paste rows straight from Excel. One
+person per row: the name, then the choices in order, as project titles or numbers. The separator (`;`, `,` or tab) and
+the encoding (UTF-8 or Windows-1252) are detected. Headers such as `Name;Kommentar;1. Wahl;2. Wahl` or
+`First name;Last name;Choice 1`, including the app's own export, are recognised, and the columns can be adjusted. A
+preview flags missing names, duplicate rows, names that already have a submission (skip or overwrite) and unknown
+project titles, which you can map to a project or ignore once for all rows. Imported submissions are locked and marked
+as entered by you. The import is a single request (`POST /api/admin/:slug/submissions/bulk`) and is all-or-nothing.
+
+**Export**, built in the browser from the decrypted data:
+
+| What | Formats |
+|---|---|
+| Submissions (all or selected) | CSV for Excel (`;`, BOM), TSV, readable text |
+| Demand per project | CSV |
+| An allocation | per person (CSV/TSV), per project (CSV), per project as text for e-mail (download or copy) |
+| Projects | `options.csv` and `survey.json`, which the project import reads again, to set up a similar survey |
+| MATWA instance | instance text and legend (TSV) |
+
+CSV cells that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheets do not run them as formulas.
+
+## Imprint and privacy notice
+
+`/impressum` and `/datenschutz` render the texts in `web/src/lib/legal.ts` (German, binding; English translation).
+**Before going live, fill in the placeholders in `OPERATOR`** (e-mail address, hosting provider) and check that the
+statements still match your deployment (Cloudflare proxy, Turnstile, data processing agreements).
+
 ## How the matching works
 
 The app encodes all submissions as an SPA (Student-Project Allocation) instance:

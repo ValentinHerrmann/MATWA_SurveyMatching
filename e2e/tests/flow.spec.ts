@@ -154,14 +154,15 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Same name modulo case/whitespace is rejected.
   expect(await studentSubmit(browser, c, '  ada   LOVELACE ', ['Databases'])).toBe(false);
 
-  // Submissions tab lists both.
-  await admin.getByRole('tab', { name: 'Submissions' }).click();
-  await expect(admin.getByRole('cell', { name: 'Ada Lovelace' })).toBeVisible();
-  await expect(admin.getByRole('cell', { name: 'Alan Turing' })).toBeVisible();
+  // The submissions section lists both.
+  const nav = admin.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('link', { name: /^Submissions/ }).click();
+  await expect(admin.getByRole('button', { name: 'Ada Lovelace' })).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Alan Turing' })).toBeVisible();
   await shot(admin, 'admin-submissions');
 
   // Close, then match using the paste fallback (deterministic; no external network needed).
-  await admin.getByRole('tab', { name: 'Overview' }).click();
+  await nav.getByRole('link', { name: 'Overview' }).click();
   await admin.getByRole('button', { name: 'Close survey' }).click();
   await admin.getByRole('button', { name: 'Go to matching' }).click();
   await admin.getByRole('button', { name: 'Build instance' }).click();
@@ -177,8 +178,11 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await admin.getByLabel('Algorithm').fill('Hand-made');
   await admin.getByRole('textbox').last().fill(matching);
   await admin.getByRole('button', { name: 'Save' }).click();
-  await expect(admin.getByText('#1 · Hand-made')).toBeVisible();
+  await expect(admin.getByText('1 allocations stored.')).toBeVisible();
   await shot(admin, 'admin-matching');
+  await admin.getByRole('button', { name: /Compare and publish allocations/ }).click();
+  await expect(admin.getByText('#1 · Hand-made')).toBeVisible();
+  await shot(admin, 'admin-results');
 
   admin.once('dialog', (d) => d.accept());
   await admin.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -273,7 +277,7 @@ test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser
   ] as const) {
     expect(await studentSubmit(browser, c, name, [...picks])).toBe(true);
   }
-  await page.getByRole('tab', { name: 'Matching' }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Matching/ }).click();
   await page.getByRole('button', { name: 'Build instance' }).click();
   await page.getByRole('button', { name: 'Check instance' }).click();
   await expect(page.getByText('Algorithms', { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -282,7 +286,7 @@ test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser
   await page.getByRole('button', { name: 'Run selected' }).click();
   await expect(page.getByRole('button', { name: 'Run selected' })).toBeEnabled({ timeout: 240_000 });
   await expect(page.getByText(/^✓ Done$/)).toHaveCount(n);
-  await expect(page.locator('article')).toHaveCount(n);
+  await expect(page.getByText(`${n} allocations stored.`)).toBeVisible();
   await shot(page, 'admin-matching-live');
   expect(errors).toEqual([]);
 });
