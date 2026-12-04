@@ -2,15 +2,21 @@
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
 
-  /** Access-code form: POSTs `{ code }` to `endpoint`, then calls `onunlocked`. */
-  let { endpoint, label, submit, onunlocked }: { endpoint: string; label: string; submit: string; onunlocked: () => Promise<void> } = $props();
+  /** Access-code form: POSTs `{ code }` to `endpoint` (with optional extra headers, e.g. the link key), then calls `onunlocked`. */
+  let {
+    endpoint,
+    label,
+    submit,
+    onunlocked,
+    headers = {},
+  }: { endpoint: string; label: string; submit: string; onunlocked: () => Promise<void>; headers?: Record<string, string> } = $props();
   let code = $state('');
   const act = new Action();
 
   async function unlock(e: SubmitEvent) {
     e.preventDefault();
     await act.run(async () => {
-      await api.post(endpoint, { code });
+      await api.post(endpoint, { code }, headers);
       await onunlocked();
     });
   }

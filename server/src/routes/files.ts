@@ -1,22 +1,29 @@
 import type { Hono } from 'hono';
-import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, renameSync, statSync } from 'node:fs';
-import { Readable, Transform } from 'node:stream';
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, renameSync } from 'node:fs';
+import { pipeline as streamPipeline, Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { FILE_VISIBILITIES, patchFileSchema, type FileVisibility } from '@matwa/shared';
+import { decryptStream, encryptStream, randomKey } from '../crypto';
 import { immediate } from '../db/open';
 import type { AppDeps } from '../deps';
 import { ApiError, notFound, readJson } from '../http';
 import {
+  effectiveState,
   FILE_COLUMNS,
   fileDto,
-  getProject,
+  getProjectMeta,
   getSurveyById,
+  openFileRow,
+  sealFileMeta,
   visibleOnResults,
   visibleOnSurveyPage,
+  wrapFileKey,
+  type FileAccess,
   type FileRow,
+  type OpenFile,
 } from '../repo';
-import { canSeeResults, hasAccessSession, isAdmin, requireAdmin } from '../sessions';
+import { accessKey, adminAuth, requireAdmin, resultsKey } from '../sessions';
 import { filePath, isUuid, tmpPath, unlinkQuiet } from '../storage';
 
 export function sanitizeFilename(raw: string): string {
@@ -60,7 +67,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
   const db = deps.db;
 
   app.put('/api/admin/:slug/files', async (c) => {
-    const survey = requireAdmin(c, deps);
+    const { survey, keys } = requireAdmin(c, deps);
     const lenHeader = c.req.header('content-length');
     const len = Number(lenHeader);
     if (!lenHeader || !Number.isInteger(len) || len < 0) throw new ApiError(411, 'LENGTH_REQUIRED', 'Content-Length required');
@@ -76,10 +83,12 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     let projectId: number | null = null;
     if (projectHeader) {
       projectId = Number(projectHeader);
-      if (!Number.isInteger(projectId) || !getProject(db, survey.id, projectId)) throw new ApiError(422, 'VALIDATION', 'Unknown project');
+      if (!Number.isInteger(projectId) || !getProjectMeta(db, survey.id, projectId)) throw new ApiError(422, 'VALIDATION', 'Unknown project');
     }
 
     const uuid = randomUUID();
+    const fk = randomKey();
+    const wrapped = wrapFileKey(fk, keys, visibility);
     const now = deps.now();
     immediate(db, () => {
       const agg = db
@@ -90,15 +99,25 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
         throw new ApiError(413, 'QUOTA_EXCEEDED', 'Survey storage quota exceeded', { maxBytes: deps.config.surveyMaxBytes });
       }
       db.prepare(
-        `INSERT INTO files (uuid, survey_id, project_id, visibility, filename, mime, size, sha256, status, created_at)
-         VALUES (?, ?, ?, ?, ?, 'application/octet-stream', ?, NULL, 'uploading', ?)`,
-      ).run(uuid, survey.id, projectId, visibility, filename, len, now);
+        `INSERT INTO files (uuid, survey_id, project_id, visibility, size, status, created_at, meta_enc, key_admin, key_survey, key_results)
+         VALUES (?, ?, ?, ?, ?, 'uploading', ?, ?, ?, ?, ?)`,
+      ).run(
+        uuid,
+        survey.id,
+        projectId,
+        visibility,
+        len,
+        now,
+        sealFileMeta(fk, filename, 'application/octet-stream'),
+        wrapped.key_admin,
+        wrapped.key_survey,
+        wrapped.key_results,
+      );
     });
 
     const tmp = tmpPath(deps.filesDir, uuid);
     try {
       const body = c.req.raw.body;
-      const hash = createHash('sha256');
       let count = 0;
       let head = Buffer.alloc(0);
       const counter = new Transform({
@@ -109,16 +128,16 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
             return;
           }
           if (head.length < 8) head = Buffer.concat([head, chunk.subarray(0, 8 - head.length)]);
-          hash.update(chunk);
           cb(null, chunk);
         },
       });
       const source = body ? Readable.fromWeb(body as import('node:stream/web').ReadableStream) : Readable.from([]);
-      await pipeline(source, counter, createWriteStream(tmp, { flags: 'wx', mode: 0o640 }));
+      // Encrypted before it touches the disk; the temp file never holds plaintext.
+      await pipeline(source, counter, encryptStream(fk), createWriteStream(tmp, { flags: 'wx', mode: 0o640 }));
       if (count !== len) throw new ApiError(400, 'BAD_REQUEST', 'Upload incomplete');
       const mime = detectMime(filename, head, c.req.header('content-type'));
       renameSync(tmp, filePath(deps.filesDir, uuid));
-      db.prepare(`UPDATE files SET status = 'ready', sha256 = ?, mime = ? WHERE uuid = ?`).run(hash.digest('hex'), mime, uuid);
+      db.prepare(`UPDATE files SET status = 'ready', meta_enc = ? WHERE uuid = ?`).run(sealFileMeta(fk, filename, mime), uuid);
     } catch (e) {
       db.prepare('DELETE FROM files WHERE uuid = ?').run(uuid);
       unlinkQuiet(tmp);
@@ -128,65 +147,94 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(400, 'BAD_REQUEST', 'Upload failed');
     }
     const row = db.prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE uuid = ?`).get(uuid) as FileRow;
-    return c.json(fileDto(row), 201);
+    return c.json(fileDto(openFileRow(row, { tier: 'admin', ka: keys.ka })!), 201);
   });
 
-  const loadOwnFile = (surveyId: number, uuid: string): FileRow => {
+  const loadOwnFile = (surveyId: number, uuid: string, access: FileAccess): OpenFile => {
     if (!isUuid(uuid)) throw notFound();
     const row = db
       .prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE uuid = ? AND survey_id = ? AND status = 'ready'`)
       .get(uuid, surveyId) as FileRow | undefined;
-    if (!row) throw notFound();
-    return row;
+    const f = row ? openFileRow(row, access) : null;
+    if (!f) throw notFound();
+    return f;
   };
 
   app.patch('/api/admin/:slug/files/:uuid', async (c) => {
-    const survey = requireAdmin(c, deps);
-    const f = loadOwnFile(survey.id, c.req.param('uuid'));
+    const { survey, keys } = requireAdmin(c, deps);
+    const access: FileAccess = { tier: 'admin', ka: keys.ka };
+    const f = loadOwnFile(survey.id, c.req.param('uuid'), access);
     const body = await readJson(c, patchFileSchema);
-    if (body.projectId !== undefined && body.projectId !== null && !getProject(db, survey.id, body.projectId)) {
+    if (body.projectId !== undefined && body.projectId !== null && !getProjectMeta(db, survey.id, body.projectId)) {
       throw new ApiError(422, 'VALIDATION', 'Unknown project');
     }
-    db.prepare('UPDATE files SET filename = ?, visibility = ?, project_id = ? WHERE id = ?').run(
-      body.filename !== undefined ? sanitizeFilename(body.filename) : f.filename,
-      body.visibility ?? f.visibility,
-      body.projectId === undefined ? f.project_id : body.projectId,
-      f.id,
+    const visibility = body.visibility ?? f.row.visibility;
+    const wrapped = wrapFileKey(f.key, keys, visibility);
+    db.prepare(
+      'UPDATE files SET meta_enc = ?, visibility = ?, project_id = ?, key_admin = ?, key_survey = ?, key_results = ? WHERE id = ?',
+    ).run(
+      sealFileMeta(f.key, body.filename !== undefined ? sanitizeFilename(body.filename) : f.filename, f.mime),
+      visibility,
+      body.projectId === undefined ? f.row.project_id : body.projectId,
+      wrapped.key_admin,
+      wrapped.key_survey,
+      wrapped.key_results,
+      f.row.id,
     );
-    const row = db.prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE id = ?`).get(f.id) as FileRow;
-    return c.json(fileDto(row));
+    const row = db.prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE id = ?`).get(f.row.id) as FileRow;
+    return c.json(fileDto(openFileRow(row, access)!));
   });
 
   app.delete('/api/admin/:slug/files/:uuid', (c) => {
-    const survey = requireAdmin(c, deps);
-    const f = loadOwnFile(survey.id, c.req.param('uuid'));
-    db.prepare('DELETE FROM files WHERE id = ?').run(f.id);
-    unlinkQuiet(filePath(deps.filesDir, f.uuid));
+    const { survey, keys } = requireAdmin(c, deps);
+    const f = loadOwnFile(survey.id, c.req.param('uuid'), { tier: 'admin', ka: keys.ka });
+    db.prepare('DELETE FROM files WHERE id = ?').run(f.row.id);
+    unlinkQuiet(filePath(deps.filesDir, f.row.uuid));
     return c.body(null, 204);
   });
 
-  app.get('/api/files/:uuid', (c) => {
+  /**
+   * Download. Access is enforced twice: by the rules below, and cryptographically, because the file key can only be
+   * unwrapped with the key of a tier that is allowed to read the file.
+   */
+  app.get('/api/files/:uuid', async (c) => {
     const uuid = c.req.param('uuid');
     if (!isUuid(uuid)) throw notFound();
-    const f = db.prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE uuid = ? AND status = 'ready'`).get(uuid) as FileRow | undefined;
+    const row = db.prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE uuid = ? AND status = 'ready'`).get(uuid) as FileRow | undefined;
+    if (!row) throw notFound();
+    const survey = getSurveyById(db, row.survey_id);
+    const now = deps.now();
+    if (!survey || survey.expires_at <= now) throw notFound();
+
+    let f: OpenFile | null = null;
+    const admin = adminAuth(c, deps, survey);
+    if (admin) f = openFileRow(row, { tier: 'admin', ka: admin.ka });
+    if (!f && visibleOnSurveyPage(row.visibility)) {
+      const ks = accessKey(c, deps, survey, 'student');
+      // Students see what the survey page shows: no project files while in draft, none of withdrawn projects.
+      let shown = ks !== null;
+      if (shown && row.project_id !== null) {
+        const p = db.prepare('SELECT withdrawn_at FROM projects WHERE id = ?').get(row.project_id) as { withdrawn_at: number | null } | undefined;
+        shown = effectiveState(survey, now) !== 'draft' && p !== undefined && p.withdrawn_at === null;
+      }
+      if (shown) f = openFileRow(row, { tier: 'student', ks: ks! });
+    }
+    if (!f && visibleOnResults(row.visibility) && survey.status === 'published') {
+      const kr = resultsKey(c, deps, survey);
+      if (kr) f = openFileRow(row, { tier: 'results', kr });
+    }
     if (!f) throw notFound();
-    const survey = getSurveyById(db, f.survey_id);
-    if (!survey || survey.expires_at <= deps.now()) throw notFound();
-    const allowed =
-      isAdmin(c, deps, survey) ||
-      (visibleOnSurveyPage(f.visibility) && hasAccessSession(c, deps, survey, 'student')) ||
-      (visibleOnResults(f.visibility) && survey.status === 'published' && canSeeResults(c, deps, survey));
-    if (!allowed) throw notFound();
-    const path = filePath(deps.filesDir, f.uuid);
+
+    const path = filePath(deps.filesDir, row.uuid);
     if (!existsSync(path)) throw new ApiError(410, 'GONE', 'File is missing on the server');
 
     const isPdf = f.mime === 'application/pdf';
     const inline = isPdf && c.req.query('download') !== '1';
     const headers: Record<string, string> = {
-      'Content-Length': String(statSync(path).size),
+      'Content-Length': String(row.size),
       'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', f.filename),
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': 'private, no-store',
     };
     if (isPdf) {
       headers['Content-Type'] = 'application/pdf';
@@ -199,7 +247,13 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       headers['Content-Type'] = 'application/octet-stream';
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
     }
-    const stream = Readable.toWeb(createReadStream(path)) as unknown as ReadableStream;
+    // A decryption failure (tampered or truncated file) aborts the response instead of sending garbage.
+    const plain = streamPipeline(createReadStream(path), decryptStream(f.key), (err) => {
+      if (err && (err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+        deps.log.error('download.failed', { uuid: row.uuid, error: err.message });
+      }
+    });
+    const stream = Readable.toWeb(plain) as unknown as ReadableStream;
     return c.body(stream, 200, headers);
   });
 }

@@ -10,6 +10,9 @@ export interface FixtureCredential {
   pin: string;
   accessCode: string;
   resultsCode: string | null;
+  /** Fixtures from v2 on: secret parts of the student and results links. Older fixtures use legacy (keyless) links. */
+  studentLinkKey?: string;
+  resultsLinkKey?: string;
   expired?: boolean;
 }
 
@@ -35,14 +38,23 @@ export async function projectAll(ctx: TestCtx, creds: FixtureCredential[]): Prom
     let results: unknown = null;
     if (s.status === 'published') {
       const r = (await (await admin.get(`/api/r/${cr.slug}/results`)).json()) as any;
-      results = {
-        title: r.title,
-        projects: r.projects.map((p: any) => ({ title: p.title, students: p.students, files: p.files.map((f: any) => f.filename) })),
-        unmatched: r.unmatched,
-        files: r.files.map((f: any) => f.filename),
-      };
+      const project = (x: any) => ({
+        title: x.title,
+        projects: x.projects.map((p: any) => ({ title: p.title, students: p.students, files: p.files.map((f: any) => f.filename) })),
+        unmatched: x.unmatched,
+        files: x.files.map((f: any) => f.filename),
+      });
+      results = project(r);
+      // Non-admin viewers (through the results link, plus code) must see exactly what the admin sees.
+      if (s.resultsMode !== 'private') {
+        const viewer = new Client(ctx, '198.51.100.252', cr.resultsLinkKey);
+        const u = await viewer.post(`/api/r/${cr.slug}/unlock`, s.resultsMode === 'code' ? { code: cr.resultsCode } : {});
+        if (u.status !== 204) throw new Error(`results unlock failed for ${cr.slug}: ${u.status}`);
+        const vr = (await (await viewer.get(`/api/r/${cr.slug}/results`)).json()) as any;
+        if (JSON.stringify(project(vr)) !== JSON.stringify(results)) throw new Error(`results differ for viewer of ${cr.slug}`);
+      }
     }
-    const student = new Client(ctx, '198.51.100.251');
+    const student = new Client(ctx, '198.51.100.251', cr.studentLinkKey);
     const unlocked = (await student.post(`/api/s/${cr.slug}/unlock`, { code: cr.accessCode })).status;
     const sv = unlocked === 204 ? ((await (await student.get(`/api/s/${cr.slug}/survey`)).json()) as any) : null;
     out[cr.slug] = {

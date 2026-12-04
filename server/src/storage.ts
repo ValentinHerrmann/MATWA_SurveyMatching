@@ -40,7 +40,7 @@ export function deleteSurvey(deps: Pick<AppDeps, 'db' | 'filesDir'>, surveyId: n
       const files = db.prepare('SELECT uuid FROM files WHERE survey_id = ?').all(surveyId) as { uuid: string }[];
       // Break the surveys -> allocations reference before cascading.
       db.prepare(
-        `UPDATE surveys SET published_allocation_id = NULL, published_snapshot = NULL, published_at = NULL,
+        `UPDATE surveys SET published_allocation_id = NULL, published_snapshot_enc = NULL, published_at = NULL,
            status = CASE WHEN status = 'published' THEN 'closed' ELSE status END WHERE id = ?`,
       ).run(surveyId);
       db.prepare('DELETE FROM surveys WHERE id = ?').run(surveyId);

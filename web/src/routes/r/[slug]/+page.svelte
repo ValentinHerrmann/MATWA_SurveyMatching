@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { normalizeName, type FileKind } from '@matwa/shared';
+  import { normalizeName, type FileKind, type ResultsInfoDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
+  import { linkKeyFromHash, linkKeyHeaders } from '$lib/links';
   import { formatDate } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
@@ -20,21 +21,41 @@
   }
 
   const slug = $derived(page.params.slug ?? '');
-  let meta = $state<{ title: string; published: boolean; needsCode: boolean } | null>(null);
+  let meta = $state<ResultsInfoDto | null>(null);
   let results = $state<Results | null>(null);
   let notFound = $state(false);
   let query = $state('');
+  // Secret part of the link (#k=...); sent as a header, never as part of a URL.
+  let keyHeaders = $state<Record<string, string>>({});
 
   async function load() {
+    keyHeaders = linkKeyHeaders(linkKeyFromHash());
     try {
-      const m = await api.get<{ title: string; published: boolean; needsCode: boolean }>(`/api/r/${slug}`);
+      const m = await api.get<ResultsInfoDto>(`/api/r/${slug}`, keyHeaders);
       meta = m;
-      if (m.published && !m.needsCode) await loadResults();
+      if (!m.published) return;
+      if (m.unlocked) await loadResults();
+      else if (!m.needsCode && m.linkStatus !== 'invalid') {
+        // Public results: the link key alone opens them; this starts a session so files can be opened too.
+        try {
+          await api.post(`/api/r/${slug}/unlock`, {}, keyHeaders);
+        } catch {
+          meta = { ...m, linkStatus: 'invalid' };
+          return;
+        }
+        await loadResults();
+      }
     } catch (e) {
       if ((e as ApiError).status === 404) notFound = true;
     }
   }
-  onMount(load);
+  onMount(() => {
+    load();
+    // A corrected link (#k=...) pasted into the same tab only changes the hash: start over with the new key.
+    const onHash = () => window.location.reload();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  });
 
   const loadResults = async () => {
     results = await api.get(`/api/r/${slug}/results`);
@@ -46,22 +67,29 @@
   const meUnmatched = $derived(results && q ? results.unmatched.some(hit) : false);
 </script>
 
-<svelte:head><title>{meta?.title ?? t('app.name')} · {t('results.title')}</title></svelte:head>
+<svelte:head><title>{results?.title ?? meta?.title ?? t('app.name')} · {t('results.title')}</title></svelte:head>
 
 {#if notFound}
   <div class="card mx-auto max-w-lg text-center"><h1 class="text-lg font-semibold">{t('student.notFound')}</h1></div>
 {:else if !meta}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
+{:else if !meta.unlocked && meta.linkStatus === 'invalid'}
+  <div class="card mx-auto max-w-lg text-center">
+    <h1 class="text-lg font-semibold">{t('student.linkInvalid')}</h1>
+    <p class="mt-2 text-sm text-neutral-500">{t('student.linkInvalidHint')}</p>
+  </div>
 {:else if !meta.published}
   <div class="card mx-auto max-w-lg text-center">
-    <h1 class="text-xl font-semibold">{meta.title}</h1>
+    <h1 class="text-xl font-semibold">{meta.title ?? t('results.title')}</h1>
     <p class="mt-2 text-neutral-500">{t('results.notYet')}</p>
   </div>
-{:else if !results}
+{:else if !results && meta.needsCode}
   <div class="card mx-auto max-w-md">
-    <h1 class="mb-3 text-xl font-semibold">{meta.title}</h1>
-    <CodeForm endpoint="/api/r/{slug}/unlock" label={t('results.enterCode')} submit={t('results.show')} onunlocked={loadResults} />
+    <h1 class="mb-3 text-xl font-semibold">{meta.title ?? t('results.title')}</h1>
+    <CodeForm endpoint="/api/r/{slug}/unlock" headers={keyHeaders} label={t('results.enterCode')} submit={t('results.show')} onunlocked={loadResults} />
   </div>
+{:else if !results}
+  <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
   <div class="space-y-6">
     <header>

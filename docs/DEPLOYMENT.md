@@ -198,9 +198,10 @@ After that, delete the private key file from your computer, or keep it in a pass
 | **Redeploy or roll back (no migrations in between)** | Actions → Release → **Run workflow** → a version from the `v…` tags, e.g. `1.0.0-main.57.e5bafb8` or `1.0.0` |
 | **Roll back across a migration** | Restore the pre-migration backup first; see [MIGRATIONS.md](MIGRATIONS.md#restoring-a-backup-rollback). The old version refuses to start on a newer database, so nothing breaks silently. |
 | **Logs** | On the VPS: `cd /opt/matwa && docker compose logs -f app` |
-| **Lost admin link/PIN** | On the VPS: `cd /opt/matwa && docker compose exec app node dist/cli.js reset-admin <slug>` |
+| **Lost admin link/PIN** | Cannot be recovered. Survey data is encrypted with keys that only the admin link holds, so the operator can neither restore access nor read the survey. The survey is deleted on its expiry date. |
+| **Delete plaintext backups now** | After upgrading to encryption at rest: `docker compose exec app node dist/cli.js purge-plaintext-backups` (otherwise automatic after `PLAINTEXT_BACKUP_GRACE_DAYS`) |
 | **Manual backup** | `docker compose exec app node dist/cli.js backup` (daily snapshots happen automatically) |
-| **Off-site backups** | Copy `/opt/matwa/data` (database, uploads, `secret`) off the server regularly, e.g. with restic. |
+| **Off-site backups** | Copy `/opt/matwa/data` (database, uploads, `secret`) off the server regularly, e.g. with restic. Since the upgrade to encryption at rest, these copies hold only ciphertext. Delete copies made before it by hand. |
 | **Update deploy.sh** | Download it again from `main` into `/opt/matwa`, as in step 3. |
 
 ## Troubleshooting

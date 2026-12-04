@@ -1,12 +1,14 @@
 import type { Hono } from 'hono';
 import { createSurveySchema, DAY_MS, MAX_EXPIRY_DAYS, MAX_PROJECTS, cleanDisplayName, type PublicConfigDto } from '@matwa/shared';
-import { hashPin, hmacHex, randomPin, randomSlug, randomToken, safeEqual, sha256Hex } from '../auth';
+import { hashPin, hmacHex, randomPin, randomSlug, randomToken, safeEqual } from '../auth';
 import { APP_VERSION } from '../config';
 import { immediate } from '../db/open';
 import type { AppDeps } from '../deps';
 import { ApiError, rateLimited, readJson } from '../http';
 import { clientIp, LIMITS } from '../security';
+import { sealProject } from '../repo';
 import { startAdminSession } from '../sessions';
+import { newSurveyCrypto } from '../vault';
 
 export function validateDates(
   now: number,
@@ -72,6 +74,13 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
     const pin = randomPin();
     const pinHash = hashPin(pin);
 
+    const resultsCode = body.resultsMode === 'code' ? body.resultsCode : (body.resultsCode ?? null);
+    const crypto = newSurveyCrypto(
+      { title: body.title, descriptionMd: body.descriptionMd, accessCode: body.accessCode, resultsMode: body.resultsMode, resultsCode },
+      token,
+    );
+    const k = crypto.columns;
+
     const created = immediate(deps.db, () => {
       const active = deps.db.prepare('SELECT COUNT(*) AS n FROM surveys WHERE expires_at > ?').get(now) as { n: number };
       if (active.n >= deps.config.maxActiveSurveys) {
@@ -87,20 +96,16 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
       while (deps.db.prepare('SELECT 1 FROM surveys WHERE slug = ?').get(slug)) slug = randomSlug();
       const info = deps.db
         .prepare(
-          `INSERT INTO surveys (slug, title, description_md, status, rev, admin_token_hash, pin_hash, access_code,
-             results_mode, results_code, min_rank, max_rank, comment_enabled, closes_at, expires_at, timezone,
-             created_ip_hmac, created_at, updated_at)
-           VALUES (?, ?, ?, 'draft', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO surveys (slug, status, rev, pin_hash, results_mode, min_rank, max_rank, comment_enabled, closes_at,
+             expires_at, timezone, created_ip_hmac, created_at, updated_at, kdf_salt, admin_wrap, ks_wrap_admin,
+             kr_wrap_admin, secrets_enc, sub_public_key, sub_private_key_enc, content_enc, student_info_enc,
+             results_info_enc, student_wrap, results_wrap)
+           VALUES (?, 'draft', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           slug,
-          body.title,
-          body.descriptionMd,
-          sha256Hex(token),
           pinHash,
-          body.accessCode,
           body.resultsMode,
-          body.resultsMode === 'code' ? body.resultsCode : (body.resultsCode ?? null),
           body.minRank,
           body.maxRank,
           body.commentEnabled ? 1 : 0,
@@ -110,20 +115,40 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
           ipHmac,
           now,
           now,
+          k.kdf_salt,
+          k.admin_wrap,
+          k.ks_wrap_admin,
+          k.kr_wrap_admin,
+          k.secrets_enc,
+          k.sub_public_key,
+          k.sub_private_key_enc,
+          k.content_enc,
+          k.student_info_enc,
+          k.results_info_enc,
+          k.student_wrap,
+          k.results_wrap,
         );
       const surveyId = Number(info.lastInsertRowid);
       const insP = deps.db.prepare(
-        `INSERT INTO projects (survey_id, position, title, description_md, capacity, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO projects (survey_id, position, capacity, created_at, updated_at, content_enc) VALUES (?, ?, ?, ?, ?, ?)`,
       );
       body.projects.forEach((p, idx) =>
-        insP.run(surveyId, idx + 1, cleanDisplayName(p.title), p.descriptionMd, p.capacity, now, now),
+        insP.run(surveyId, idx + 1, p.capacity, now, now, sealProject(crypto.keys.ks, cleanDisplayName(p.title), p.descriptionMd)),
       );
       return { id: surveyId, slug, admin_epoch: 0 };
     });
 
-    startAdminSession(c, deps, created);
+    startAdminSession(c, deps, created, crypto.keys.ka);
     deps.log.info('survey.created', { slug: created.slug });
-    return c.json({ slug: created.slug, adminToken: token, pin }, 201);
+    return c.json(
+      {
+        slug: created.slug,
+        adminToken: token,
+        pin,
+        studentLinkKey: crypto.secrets.studentLinkKey,
+        resultsLinkKey: crypto.secrets.resultsLinkKey,
+      },
+      201,
+    );
   });
 }

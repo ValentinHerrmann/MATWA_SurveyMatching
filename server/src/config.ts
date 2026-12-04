@@ -41,6 +41,7 @@ const envSchema = z.object({
   BACKUP_KEEP: int(5, 1),
   DAILY_BACKUP: bool(true),
   DAILY_BACKUP_KEEP: int(7, 1),
+  PLAINTEXT_BACKUP_GRACE_DAYS: int(7, 0),
   MATWS_URL: z.string().default(MATWS_DEFAULT_URL),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
@@ -88,6 +89,7 @@ function toConfig(e: z.infer<typeof envSchema>) {
     backupKeep: e.BACKUP_KEEP,
     dailyBackup: e.DAILY_BACKUP,
     dailyBackupKeep: e.DAILY_BACKUP_KEEP,
+    plaintextBackupGraceDays: e.PLAINTEXT_BACKUP_GRACE_DAYS,
     matwsUrl: e.MATWS_URL,
     logLevel: e.LOG_LEVEL,
   };

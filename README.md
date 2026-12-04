@@ -14,8 +14,13 @@ No more hand-converting priorities into MATWA's number format.
 - **Lightweight server:** one container with Node and SQLite. The matching itself happens between
   the creator's browser and MATWA; the server does no heavy work.
 - **No accounts:** each survey gets a secret **admin link + PIN**, shown once at creation.
+- **Encrypted at rest:** titles, descriptions, projects, names, comments, rankings, codes, results and
+  uploaded files are stored encrypted. The keys come from the survey's links, codes and PIN, and the
+  server never stores them. Someone with shell access to the server cannot read survey data. See
+  [Encryption at rest](#encryption-at-rest).
 - **Protected surveys:**
-  - Students need the **access code** to see and fill in a survey.
+  - Students need the full **survey link** (it carries a key after `#k=`) and the **access code** to
+    see and fill in a survey.
   - Each name can submit **once**; names are compared case- and whitespace-insensitively.
   - Results are **private**, **public**, or protected by a **separate code**.
 - **Protected survey creation:**
@@ -107,8 +112,7 @@ verified backup.
 **→ Step-by-step setup (Cloudflare, VPS, Caddy, deploy key, GitHub secrets, first deploy):
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 
-The guide also covers day-to-day operations: status, rollback, logs, lost admin credentials, and
-backups. Copy `/opt/matwa/data` off the server regularly. A daily snapshot is written to
+The guide also covers day-to-day operations: status, rollback, logs, and backups. Copy `/opt/matwa/data` off the server regularly. A daily snapshot is written to
 `data/backups/`, but it lives on the same disk.
 
 To build and run the image locally instead of pulling it:
@@ -119,19 +123,72 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 Before running it, create `.env` from `.env.example` and the `data/` directory owned by uid 1000.
 
+## Encryption at rest
+
+Survey data is encrypted on the server with keys that only users hold. Someone with shell access to the
+VPS can read the database, the uploaded files, the backups and the `.env`, but none of that decrypts a
+survey.
+
+| Key | Encrypts | Unlocked by |
+|---|---|---|
+| **Admin key** | everything below, plus codes, link keys and allocation labels | admin link token (`#t=…`) |
+| **Survey key** | survey text, projects, survey-page files, name tags for "one submission per name" | survey link key (`#k=…`) + access code |
+| **Results key** | published results, results-page files | results link key (`#k=…`), plus the results code in "code" mode |
+| **Submission key pair** | each submission (name, comment, ranking) is sealed to the public key | private key: admin key only |
+| **File key** (one per file) | file name, type and content | wrapped with the admin key, and with the survey and/or results key depending on visibility |
+
+- **No key at rest:** a session cookie holds a random token. The database stores only a hash of a hash of
+  it, plus the session's key wrapped with a key derived from the token. Codes are checked by trying to
+  unwrap a key, so no code or code hash is stored. The admin token is checked the same way.
+- **Students cannot read each other:** students hold the survey key, but submissions are sealed to the
+  survey's public key, so only the admin can open them.
+- **Link keys:** the part after `#` is never sent to the server in a URL, so it does not show up in
+  Caddy or Cloudflare logs. The app sends it in the `X-Link-Key` header. Combining the link key with
+  the code makes a weak, hand-picked code impossible to brute-force from a stolen database.
+- **No recovery:** a lost admin link + PIN cannot be restored, not even by the operator. There is no
+  `reset-admin` command, because it would let the operator take over surveys.
+- **Leftovers:** SQLite runs with `secure_delete`, and the upgrade to encryption rewrites the database
+  (`VACUUM`), so freed pages hold no old plaintext.
+- **Formats:** AES-256-GCM; scrypt for keys derived from codes; HKDF-SHA256 for keys derived from tokens;
+  X25519 sealed boxes for submissions. Files are encrypted in 64 KiB chunks, so truncation and
+  tampering are detected.
+
+What is **not** encrypted: slugs, survey status, dates, time zone, rank limits, capacities, project and
+file counts, file sizes and visibility, numeric allocation data (submission → project ids, statistics)
+and timestamps.
+
+**Limits.** This protects data at rest, including backups and copies of the disk. It does not protect
+against an operator who actively attacks the running service: someone who changes the code or the
+JavaScript sent to browsers, or reads the server's memory while a user is logged in, can capture data.
+That is true of every web application in which the server renders the client.
+
+**Surveys created before the upgrade** are encrypted automatically at the first start of the new
+version. Links handed out earlier (without `#k=`) keep working, but behind them the data is protected
+only by the access or results code, which the operator could see before the upgrade. The dashboard
+shows a warning for such surveys. **New survey link** / **New results link** (or changing the code)
+ends the old links. Backups written before the upgrade contain plaintext. They are deleted
+automatically `PLAINTEXT_BACKUP_GRACE_DAYS` (default 7) after the upgrade, or right away with
+`docker compose exec app node dist/cli.js purge-plaintext-backups`. Off-site copies made before the
+upgrade must be deleted by hand.
+
 ## Security and privacy notes
 
 - **Admin token:** it travels in the URL **fragment** (`#t=…`), so it is never sent in requests or
   logged. The page removes it from the address bar right after reading it.
+- **Student and results links:** they carry their key in the fragment (`#k=…`), sent only as a
+  header. Without the full link, the access or results code alone does not open a survey.
 - **PIN:** hashed with scrypt. Five wrong PINs lock the admin login for 15 minutes.
 - **Sessions:** `__Host-` cookies (Secure, HttpOnly, SameSite=Strict), scoped per survey. Changing
-  the access code or rotating credentials ends existing sessions.
+  the access code, creating a new link or rotating credentials ends existing sessions.
 - **CSRF:** all mutating requests must carry `Origin: PUBLIC_ORIGIN`.
 - **Content Security Policy:** strict, with no inline scripts except the hashed bootstrap.
 - **Markdown:** sanitized with DOMPurify. Images may come from any `https:` host (CSP `img-src`); each
   viewer's browser then contacts that host (no referrer is sent).
-- **Uploaded files:** only real PDFs are displayed inline. Every other file is a sandboxed download,
-  and Markdown is fetched as text and sanitized.
+- **Uploaded files:** encrypted while they are uploaded, so not even the temp file holds plaintext.
+  Each download is checked twice: by the access rules (admin; students only for survey-page files of
+  visible projects; results viewers only after publishing, with the results link and code), and by
+  cryptography, because only an allowed tier's key opens the file's key. Only real PDFs are displayed
+  inline. Every other file is a sandboxed download, and Markdown is fetched as text and sanitized.
 - **IP addresses:** stored only as an HMAC (used for quotas).
 - **Data sent to MATWA:** only numeric instances; no names or titles.
 

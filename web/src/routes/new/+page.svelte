@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { AdminSurveyDto, PublicConfigDto } from '@matwa/shared';
+  import type { AdminSurveyDto, CreatedSurveyDto, PublicConfigDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
@@ -27,7 +27,7 @@
   let turnstileEl: HTMLDivElement | undefined = $state();
   let turnstileToken = $state('');
   let turnstileId: string | undefined;
-  let created = $state<{ slug: string; adminToken: string; pin: string } | null>(null);
+  let created = $state<CreatedSurveyDto | null>(null);
   let saved = $state(false);
 
   onMount(async () => {
@@ -146,8 +146,8 @@
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const adminLink = $derived(created ? `${origin}/a/${created.slug}#t=${created.adminToken}` : '');
-  const studentLink = $derived(created ? `${origin}/s/${created.slug}` : '');
-  const resultsLink = $derived(created ? `${origin}/r/${created.slug}` : '');
+  const studentLink = $derived(created ? `${origin}/s/${created.slug}#k=${created.studentLinkKey}` : '');
+  const resultsLink = $derived(created ? `${origin}/r/${created.slug}#k=${created.resultsLinkKey}` : '');
 
   function downloadCredentials() {
     if (!created) return;

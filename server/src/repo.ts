@@ -11,47 +11,14 @@ import {
   type FileDto,
   type FileVisibility,
   type ProjectDto,
-  type ResultsMode,
   type SubmissionDto,
-  type SurveyStatus,
 } from '@matwa/shared';
 import { sha256Hex } from './auth';
+import { open, openJson, seal, sealJson, sealTo, type SealOpener } from './crypto';
 import type { DB } from './db/open';
+import { readContent, readSecrets, submissionOpener, SURVEY_COLUMNS, type AdminKeys, type SurveyRow } from './vault';
 
-export interface SurveyRow {
-  id: number;
-  slug: string;
-  title: string;
-  description_md: string;
-  status: SurveyStatus;
-  rev: number;
-  admin_token_hash: string;
-  pin_hash: string;
-  admin_epoch: number;
-  pin_fail_count: number;
-  pin_locked_until: number | null;
-  access_code: string;
-  access_epoch: number;
-  results_mode: ResultsMode;
-  results_code: string | null;
-  results_epoch: number;
-  min_rank: number;
-  max_rank: number;
-  comment_enabled: number;
-  closes_at: number | null;
-  expires_at: number;
-  timezone: string;
-  published_allocation_id: number | null;
-  published_snapshot: string | null;
-  published_at: number | null;
-  created_at: number;
-  updated_at: number;
-}
-
-export const SURVEY_COLUMNS = `id, slug, title, description_md, status, rev, admin_token_hash, pin_hash, admin_epoch,
-  pin_fail_count, pin_locked_until, access_code, access_epoch, results_mode, results_code, results_epoch, min_rank,
-  max_rank, comment_enabled, closes_at, expires_at, timezone, published_allocation_id, published_snapshot,
-  published_at, created_at, updated_at`;
+export { SURVEY_COLUMNS, type SurveyRow } from './vault';
 
 export function getSurveyBySlug(db: DB, slug: string, now: number): SurveyRow | null {
   if (!/^[a-z0-9]{4,32}$/.test(slug)) return null;
@@ -75,45 +42,56 @@ export function acceptsSubmissions(s: SurveyRow, now: number): boolean {
 
 // --- Projects ---------------------------------------------------------------------------------
 
-export interface ProjectRow {
+/** Project row without decryption (enough for capacities, ordering and existence checks). */
+export interface ProjectMeta {
   id: number;
   survey_id: number;
   position: number;
-  title: string;
-  description_md: string;
   capacity: number;
   withdrawn_at: number | null;
+  content_enc: string;
 }
-const PROJECT_COLUMNS = 'id, survey_id, position, title, description_md, capacity, withdrawn_at';
+export interface ProjectRow extends ProjectMeta {
+  title: string;
+  description_md: string;
+}
+const PROJECT_COLUMNS = 'id, survey_id, position, capacity, withdrawn_at, content_enc';
 
-export function listProjects(db: DB, surveyId: number, activeOnly = false): ProjectRow[] {
+export function listProjectMeta(db: DB, surveyId: number, activeOnly = false): ProjectMeta[] {
   return db
     .prepare(
       `SELECT ${PROJECT_COLUMNS} FROM projects WHERE survey_id = ? ${activeOnly ? 'AND withdrawn_at IS NULL' : ''} ORDER BY position, id`,
     )
-    .all(surveyId) as ProjectRow[];
+    .all(surveyId) as ProjectMeta[];
 }
 
-export function getProject(db: DB, surveyId: number, projectId: number): ProjectRow | null {
+export function getProjectMeta(db: DB, surveyId: number, projectId: number): ProjectMeta | null {
   return (
     (db.prepare(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = ? AND survey_id = ?`).get(projectId, surveyId) as
-      | ProjectRow
+      | ProjectMeta
       | undefined) ?? null
   );
 }
 
-export function isProjectReferenced(db: DB, projectId: number): boolean {
-  return Boolean(
-    db
-      .prepare(
-        `SELECT 1 FROM submission_ranks WHERE project_id = ?
-         UNION ALL SELECT 1 FROM allocation_assignments WHERE project_id = ? LIMIT 1`,
-      )
-      .get(projectId, projectId),
-  );
+export function sealProject(ks: Buffer, title: string, descriptionMd: string): string {
+  return sealJson(ks, { v: 1, title, descriptionMd }, 'project-content');
 }
 
-function projectDto(db: DB, p: ProjectRow, withRefs: boolean): ProjectDto {
+export function decryptProject(p: ProjectMeta, ks: Buffer): ProjectRow {
+  const c = openJson<{ title: string; descriptionMd: string }>(ks, p.content_enc, 'project-content');
+  return { ...p, title: c.title, description_md: c.descriptionMd };
+}
+
+export function listProjects(db: DB, surveyId: number, ks: Buffer, activeOnly = false): ProjectRow[] {
+  return listProjectMeta(db, surveyId, activeOnly).map((p) => decryptProject(p, ks));
+}
+
+export function isProjectReferenced(db: DB, projectId: number, subs: SubmissionDto[]): boolean {
+  if (subs.some((s) => s.ranking.includes(projectId))) return true;
+  return Boolean(db.prepare('SELECT 1 FROM allocation_assignments WHERE project_id = ? LIMIT 1').get(projectId));
+}
+
+function projectDto(db: DB, p: ProjectRow, subs: SubmissionDto[] | null): ProjectDto {
   return {
     id: p.id,
     position: p.position,
@@ -121,7 +99,7 @@ function projectDto(db: DB, p: ProjectRow, withRefs: boolean): ProjectDto {
     descriptionMd: p.description_md,
     capacity: p.capacity,
     withdrawn: p.withdrawn_at !== null,
-    ...(withRefs ? { referenced: isProjectReferenced(db, p.id) } : {}),
+    ...(subs ? { referenced: isProjectReferenced(db, p.id, subs) } : {}),
   };
 }
 
@@ -133,29 +111,74 @@ export interface FileRow {
   survey_id: number;
   project_id: number | null;
   visibility: FileVisibility;
-  filename: string;
-  mime: string;
   size: number;
-  sha256: string | null;
   status: 'uploading' | 'ready';
   created_at: number;
+  meta_enc: string;
+  key_admin: string;
+  key_survey: string | null;
+  key_results: string | null;
 }
-export const FILE_COLUMNS = 'id, uuid, survey_id, project_id, visibility, filename, mime, size, sha256, status, created_at';
+export const FILE_COLUMNS = 'id, uuid, survey_id, project_id, visibility, size, status, created_at, meta_enc, key_admin, key_survey, key_results';
 
-export function listFiles(db: DB, surveyId: number): FileRow[] {
+/** Which key the requester holds; decides which wrapped file key can be opened. */
+export type FileAccess = { tier: 'admin'; ka: Buffer } | { tier: 'student'; ks: Buffer } | { tier: 'results'; kr: Buffer };
+
+export interface OpenFile {
+  row: FileRow;
+  key: Buffer;
+  filename: string;
+  mime: string;
+}
+
+export function listFileRows(db: DB, surveyId: number): FileRow[] {
   return db
     .prepare(`SELECT ${FILE_COLUMNS} FROM files WHERE survey_id = ? AND status = 'ready' ORDER BY id`)
     .all(surveyId) as FileRow[];
 }
 
-export function fileDto(f: FileRow): FileDto {
+/** The file's key for this requester, or null if their tier is not allowed to read the file. */
+export function fileKey(row: FileRow, access: FileAccess): Buffer | null {
+  if (access.tier === 'admin') return open(access.ka, row.key_admin, 'file-key');
+  if (access.tier === 'student') return row.key_survey ? open(access.ks, row.key_survey, 'file-key') : null;
+  return row.key_results ? open(access.kr, row.key_results, 'file-key') : null;
+}
+
+export function sealFileMeta(fk: Buffer, filename: string, mime: string): string {
+  return sealJson(fk, { v: 1, filename, mime }, 'file-meta');
+}
+
+export function openFileRow(row: FileRow, access: FileAccess): OpenFile | null {
+  const key = fileKey(row, access);
+  if (!key) return null;
+  const meta = openJson<{ filename: string; mime: string }>(key, row.meta_enc, 'file-meta');
+  return { row, key, filename: meta.filename, mime: meta.mime };
+}
+
+/** Ready files of a survey that this requester can read, decrypted metadata included. */
+export function listFiles(db: DB, surveyId: number, access: FileAccess): OpenFile[] {
+  return listFileRows(db, surveyId)
+    .map((r) => openFileRow(r, access))
+    .filter((f): f is OpenFile => f !== null);
+}
+
+/** Wrapped copies of a file key for the given visibility. */
+export function wrapFileKey(fk: Buffer, keys: AdminKeys, visibility: FileVisibility) {
   return {
-    uuid: f.uuid,
+    key_admin: seal(keys.ka, fk, 'file-key'),
+    key_survey: visibleOnSurveyPage(visibility) ? seal(keys.ks, fk, 'file-key') : null,
+    key_results: visibleOnResults(visibility) ? seal(keys.kr, fk, 'file-key') : null,
+  };
+}
+
+export function fileDto(f: OpenFile): FileDto {
+  return {
+    uuid: f.row.uuid,
     filename: f.filename,
     mime: f.mime,
-    size: f.size,
-    visibility: f.visibility,
-    projectId: f.project_id,
+    size: f.row.size,
+    visibility: f.row.visibility,
+    projectId: f.row.project_id,
     kind: fileKind(f.filename, f.mime),
   };
 }
@@ -171,67 +194,102 @@ export function visibleOnResults(v: FileVisibility): boolean {
 
 interface SubmissionRow {
   id: number;
-  name: string;
-  comment: string | null;
+  data_enc: string;
   locked: number;
   source: 'student' | 'admin';
   created_at: number;
   updated_at: number;
 }
 
-export function rankingsBySubmission(db: DB, surveyId: number): Map<number, number[]> {
-  const rows = db
-    .prepare(
-      `SELECT r.submission_id AS sid, r.project_id AS pid FROM submission_ranks r
-       JOIN submissions s ON s.id = r.submission_id WHERE s.survey_id = ? ORDER BY r.submission_id, r.rank`,
-    )
-    .all(surveyId) as { sid: number; pid: number }[];
-  const map = new Map<number, number[]>();
-  for (const r of rows) {
-    const list = map.get(r.sid) ?? [];
-    list.push(r.pid);
-    map.set(r.sid, list);
-  }
-  return map;
+export interface SubmissionData {
+  name: string;
+  comment: string | null;
+  ranking: number[];
 }
 
-export function listSubmissions(db: DB, surveyId: number): SubmissionDto[] {
+/** Seal a submission to the survey's public key: anyone may write, only the admin can read. */
+export function sealSubmission(publicKey: string, d: SubmissionData): string {
+  return sealTo(publicKey, JSON.stringify({ v: 1, name: d.name, comment: d.comment, ranking: d.ranking }), 'submission');
+}
+
+export function listSubmissions(db: DB, surveyId: number, opener: SealOpener): SubmissionDto[] {
   const rows = db
     .prepare(
-      `SELECT id, name, comment, locked, source, created_at, updated_at FROM submissions WHERE survey_id = ? ORDER BY created_at, id`,
+      `SELECT id, data_enc, locked, source, created_at, updated_at FROM submissions WHERE survey_id = ? ORDER BY created_at, id`,
     )
     .all(surveyId) as SubmissionRow[];
-  const ranks = rankingsBySubmission(db, surveyId);
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    ranking: ranks.get(r.id) ?? [],
-    comment: r.comment,
-    locked: r.locked === 1,
-    source: r.source,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  }));
+  return rows.map((r) => {
+    const d = JSON.parse(opener.open(r.data_enc, 'submission').toString('utf8')) as SubmissionData;
+    return {
+      id: r.id,
+      name: d.name,
+      ranking: d.ranking,
+      comment: d.comment,
+      locked: r.locked === 1,
+      source: r.source,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  });
 }
 
-export function getSubmission(db: DB, surveyId: number, id: number): SubmissionDto | null {
-  return listSubmissions(db, surveyId).find((s) => s.id === id) ?? null;
+export function rankingsBySubmission(subs: SubmissionDto[]): Map<number, number[]> {
+  return new Map(subs.map((s) => [s.id, s.ranking]));
 }
 
-export function writeRanking(db: DB, submissionId: number, ranking: number[]): void {
-  db.prepare('DELETE FROM submission_ranks WHERE submission_id = ?').run(submissionId);
-  const ins = db.prepare('INSERT INTO submission_ranks (submission_id, rank, project_id) VALUES (?, ?, ?)');
-  ranking.forEach((pid, idx) => ins.run(submissionId, idx + 1, pid));
+// --- Admin view: decrypted data of one survey, loaded lazily once per request -------------------
+
+export class AdminView {
+  private subs: SubmissionDto[] | null = null;
+  private opener: SealOpener | null = null;
+  constructor(
+    readonly db: DB,
+    public survey: SurveyRow,
+    readonly keys: AdminKeys,
+  ) {}
+
+  get access(): FileAccess {
+    return { tier: 'admin', ka: this.keys.ka };
+  }
+  content() {
+    return readContent(this.survey, this.keys.ks);
+  }
+  secrets() {
+    return readSecrets(this.survey, this.keys.ka);
+  }
+  submissions(): SubmissionDto[] {
+    if (!this.subs) {
+      this.opener ??= submissionOpener(this.survey, this.keys.ka);
+      this.subs = listSubmissions(this.db, this.survey.id, this.opener);
+    }
+    return this.subs;
+  }
+  /** Call after writes, so later reads in the same request see them. */
+  refresh(): this {
+    this.subs = null;
+    const s = getSurveyById(this.db, this.survey.id);
+    if (s) this.survey = s;
+    return this;
+  }
+  projects(activeOnly = false): ProjectRow[] {
+    return listProjects(this.db, this.survey.id, this.keys.ks, activeOnly);
+  }
+  files(): OpenFile[] {
+    return listFiles(this.db, this.survey.id, this.access);
+  }
 }
 
 // --- Instance & allocations -------------------------------------------------------------------
 
-export function buildSurveyInstance(db: DB, surveyId: number, seed: string): { built: BuiltInstance; hash: string } {
-  const projects = listProjects(db, surveyId, true);
-  const ranks = rankingsBySubmission(db, surveyId);
-  const subs = db.prepare('SELECT id FROM submissions WHERE survey_id = ?').all(surveyId) as { id: number }[];
+export function buildSurveyInstance(
+  db: DB,
+  surveyId: number,
+  seed: string,
+  subs: SubmissionDto[],
+): { built: BuiltInstance; hash: string } {
+  const projects = listProjectMeta(db, surveyId, true);
   const built = buildInstance({
-    students: subs.map((s) => ({ submissionId: s.id, ranking: ranks.get(s.id) ?? [] })),
+    students: subs.map((s) => ({ submissionId: s.id, ranking: s.ranking })),
     projects: projects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
     seed,
   });
@@ -239,9 +297,9 @@ export function buildSurveyInstance(db: DB, surveyId: number, seed: string): { b
 }
 
 /** Current instance hash for a seed, or null if no instance can be built (e.g. no students). */
-export function currentInstanceHash(db: DB, surveyId: number, seed: string): string | null {
+export function currentInstanceHash(db: DB, surveyId: number, seed: string, subs: SubmissionDto[]): string | null {
   try {
-    return buildSurveyInstance(db, surveyId, seed).hash;
+    return buildSurveyInstance(db, surveyId, seed, subs).hash;
   } catch {
     return null;
   }
@@ -255,14 +313,23 @@ interface AllocationRow {
   instance_hash: string;
   seed: string;
   stats: string;
-  label: string | null;
+  label_enc: string | null;
   created_at: number;
 }
 
-export function listAllocations(db: DB, survey: SurveyRow): AllocationDto[] {
+export function sealAllocationLabel(ka: Buffer, label: string | null | undefined): string | null {
+  return label ? seal(ka, label, 'allocation-label') : null;
+}
+export function sealRawResult(ka: Buffer, raw: string | null): string | null {
+  return raw === null ? null : seal(ka, raw, 'allocation-raw');
+}
+
+export function listAllocations(view: AdminView): AllocationDto[] {
+  const { db, survey } = view;
+  const subs = view.submissions();
   const rows = db
     .prepare(
-      `SELECT id, parent_id, algorithm, source, instance_hash, seed, stats, label, created_at
+      `SELECT id, parent_id, algorithm, source, instance_hash, seed, stats, label_enc, created_at
        FROM allocations WHERE survey_id = ? ORDER BY id`,
     )
     .all(survey.id) as AllocationRow[];
@@ -280,13 +347,13 @@ export function listAllocations(db: DB, survey: SurveyRow): AllocationDto[] {
   }
   const hashCache = new Map<string, string | null>();
   return rows.map((r) => {
-    if (!hashCache.has(r.seed)) hashCache.set(r.seed, currentInstanceHash(db, survey.id, r.seed));
+    if (!hashCache.has(r.seed)) hashCache.set(r.seed, currentInstanceHash(db, survey.id, r.seed, subs));
     return {
       id: r.id,
       parentId: r.parent_id,
       algorithm: r.algorithm,
       source: r.source,
-      label: r.label,
+      label: r.label_enc ? open(view.keys.ka, r.label_enc, 'allocation-label').toString('utf8') : null,
       seed: r.seed,
       instanceHash: r.instance_hash,
       stats: allocationStatsV1.parse(JSON.parse(r.stats)),
@@ -298,24 +365,29 @@ export function listAllocations(db: DB, survey: SurveyRow): AllocationDto[] {
   });
 }
 
-export function isPublishedStale(db: DB, survey: SurveyRow): boolean {
+export function isPublishedStale(view: AdminView): boolean {
+  const { db, survey } = view;
   if (survey.published_allocation_id === null) return false;
   const a = db
     .prepare('SELECT instance_hash, seed FROM allocations WHERE id = ?')
     .get(survey.published_allocation_id) as { instance_hash: string; seed: string } | undefined;
   if (!a) return true;
-  return currentInstanceHash(db, survey.id, a.seed) !== a.instance_hash;
+  return currentInstanceHash(db, survey.id, a.seed, view.submissions()) !== a.instance_hash;
 }
 
 // --- DTO --------------------------------------------------------------------------------------
 
-export function adminSurveyDto(db: DB, s: SurveyRow, now: number): AdminSurveyDto {
-  const files = listFiles(db, s.id);
-  const subCount = (db.prepare('SELECT COUNT(*) AS n FROM submissions WHERE survey_id = ?').get(s.id) as { n: number }).n;
+export function adminSurveyDto(view: AdminView, now: number): AdminSurveyDto {
+  const { db } = view;
+  const s = view.survey;
+  const files = view.files();
+  const subs = view.submissions();
+  const content = view.content();
+  const secrets = view.secrets();
   return {
     slug: s.slug,
-    title: s.title,
-    descriptionMd: s.description_md,
+    title: content.title,
+    descriptionMd: content.descriptionMd,
     status: s.status,
     effectiveState: effectiveState(s, now),
     rev: s.rev,
@@ -325,16 +397,19 @@ export function adminSurveyDto(db: DB, s: SurveyRow, now: number): AdminSurveyDt
     closesAt: s.closes_at,
     expiresAt: s.expires_at,
     timezone: s.timezone,
-    accessCode: s.access_code,
+    accessCode: secrets.accessCode,
     resultsMode: s.results_mode,
-    resultsCode: s.results_code,
+    resultsCode: secrets.resultsCode,
+    studentLinkKey: secrets.studentLinkKey,
+    resultsLinkKey: secrets.resultsLinkKey,
+    legacyLinks: { student: s.student_wrap_legacy !== null, results: s.results_wrap_legacy !== null },
     publishedAllocationId: s.published_allocation_id,
     publishedAt: s.published_at,
-    publishedStale: isPublishedStale(db, s),
+    publishedStale: isPublishedStale(view),
     createdAt: s.created_at,
     updatedAt: s.updated_at,
-    projects: listProjects(db, s.id).map((p) => projectDto(db, p, true)),
+    projects: view.projects().map((p) => projectDto(db, p, subs)),
     files: files.map(fileDto),
-    counts: { submissions: subCount, files: files.length, fileBytes: files.reduce((a, f) => a + f.size, 0) },
+    counts: { submissions: subs.length, files: files.length, fileBytes: files.reduce((a, f) => a + f.row.size, 0) },
   };
 }

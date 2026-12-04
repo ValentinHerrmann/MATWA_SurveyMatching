@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppDeps } from '../deps';
 import { pruneBackups, vacuumInto } from '../db/migrate';
+import type { DB } from '../db/open';
 import { deleteSurvey, isUuid, unlinkQuiet } from '../storage';
 
 const HOUR = 3_600_000;
@@ -59,12 +60,36 @@ export function dailyBackup(deps: AppDeps, backupDir: string): string | null {
   return target;
 }
 
+/**
+ * Delete the database backups written before the switch to encryption at rest (they hold plaintext); their names were
+ * recorded during the upgrade. Runs once the grace period has passed (graceMs = 0 purges now). Returns deleted names.
+ */
+export function purgePlaintextBackups(db: DB, backupDir: string, now: number, graceMs: number): string[] {
+  const get = (k: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(k) as { value: string } | undefined)?.value;
+  const encryptedAt = Number(get('encrypted_at'));
+  const names = JSON.parse(get('plaintext_backups') ?? '[]') as string[];
+  if (!names.length || !Number.isFinite(encryptedAt) || now < encryptedAt + graceMs) return [];
+  const removed: string[] = [];
+  for (const f of names) {
+    if (!/^[\w.-]+\.db$/.test(f)) continue;
+    const p = join(backupDir, f);
+    if (existsSync(p)) {
+      rmSync(p, { force: true });
+      removed.push(f);
+    }
+  }
+  db.prepare(`UPDATE meta SET value = '[]' WHERE key = 'plaintext_backups'`).run();
+  return removed;
+}
+
 export function startJobs(deps: AppDeps, backupDir: string): () => void {
   const run = () => {
     try {
       cleanupExpired(deps);
       sweepOrphans(deps);
       if (deps.config.dailyBackup) dailyBackup(deps, backupDir);
+      const purged = purgePlaintextBackups(deps.db, backupDir, deps.now(), deps.config.plaintextBackupGraceDays * 86_400_000);
+      if (purged.length) deps.log.info('backup.plaintext_purged', { files: purged });
     } catch (e) {
       deps.log.error('jobs.failed', { error: (e as Error).message });
     }
