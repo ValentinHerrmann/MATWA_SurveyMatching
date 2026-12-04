@@ -35,6 +35,9 @@ interface Created {
   pin: string;
   accessCode: string;
   resultsCode: string;
+  /** Full links including the #k= key; the slug alone no longer unlocks anything. */
+  studentPath: string;
+  resultsPath: string;
 }
 
 async function createSurvey(page: Page, title: string, projects: [string, number][]): Promise<Created> {
@@ -59,14 +62,22 @@ async function createSurvey(page: Page, title: string, projects: [string, number
   const adminLink = await page.getByRole('textbox', { name: 'Admin link' }).inputValue();
   const pin = await page.getByRole('textbox', { name: 'PIN' }).inputValue();
   const slug = /\/a\/([^#]+)#t=/.exec(adminLink)![1]!;
-  return { slug, adminLink, pin, accessCode, resultsCode };
+  const toPath = (u: string) => {
+    const url = new URL(u);
+    return url.pathname + url.hash;
+  };
+  const studentLink = toPath(await page.getByRole('textbox', { name: 'Survey link' }).inputValue());
+  const resultsLink = toPath(await page.getByRole('textbox', { name: 'Results link' }).inputValue());
+  expect(studentLink).toMatch(/#k=[\w-]{43}$/);
+  expect(resultsLink).toMatch(/#k=[\w-]{43}$/);
+  return { slug, adminLink, pin, accessCode, resultsCode, studentPath: studentLink, resultsPath: resultsLink };
 }
 
 async function studentSubmit(browser: Browser, c: Created, name: string, picks: string[]) {
   const ctx = await browser.newContext({ locale: 'en-US' });
   const page = await ctx.newPage();
   const errors = watchConsole(page);
-  await page.goto(`/s/${c.slug}`);
+  await page.goto(c.studentPath);
   await page.getByLabel('Access code').fill(c.accessCode);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
@@ -114,7 +125,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Students cannot submit while in draft.
   const draftCtx = await browser.newContext({ locale: 'en-US' });
   const draft = await draftCtx.newPage();
-  await draft.goto(`/s/${c.slug}`);
+  await draft.goto(c.studentPath);
   await draft.getByLabel('Access code').fill(c.accessCode);
   await draft.getByRole('button', { name: 'Continue' }).click();
   await expect(draft.getByText('This survey is not open yet.')).toBeVisible();
@@ -127,10 +138,15 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Wrong access code is rejected.
   const badCtx = await browser.newContext({ locale: 'en-US' });
   const bad = await badCtx.newPage();
-  await bad.goto(`/s/${c.slug}`);
+  await bad.goto(c.studentPath);
   await bad.getByLabel('Access code').fill('WRONGCODE');
   await bad.getByRole('button', { name: 'Continue' }).click();
   await expect(bad.getByText('Wrong credentials.')).toBeVisible();
+  // Without the #k= key the code alone is useless: no code field, just a hint.
+  await bad.goto('about:blank');
+  await bad.goto(`/s/${c.slug}`);
+  await expect(bad.getByText('This link is incomplete')).toBeVisible();
+  await expect(bad.getByLabel('Access code')).toHaveCount(0);
   await badCtx.close();
 
   expect(await studentSubmit(browser, c, 'Ada Lovelace', ['Robotics', 'Compilers'])).toBe(true);
@@ -172,7 +188,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   const resCtx = await browser.newContext({ locale: 'en-US' });
   const res = await resCtx.newPage();
   const resErrors = watchConsole(res);
-  await res.goto(`/r/${c.slug}`);
+  await res.goto(c.resultsPath);
   await res.getByLabel('Results code').fill(c.resultsCode);
   await res.getByRole('button', { name: 'Show results' }).click();
   await expect(res.getByRole('heading', { name: 'Seminar Winter 2026' })).toBeVisible();
@@ -218,7 +234,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   await desk.close();
 
   const errors = watchConsole(page);
-  await page.goto(`/s/${c.slug}`);
+  await page.goto(c.studentPath);
   await page.getByLabel('Access code').fill(c.accessCode);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Grace Hopper');

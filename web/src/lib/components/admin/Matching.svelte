@@ -275,7 +275,7 @@
       <div class="alert-success flex flex-wrap items-center justify-between gap-2">
         <span>{t('matching.isPublished', { date: formatDate(survey.publishedAt ?? 0, i18n.locale) })}</span>
         <span class="flex gap-2">
-          <a class="btn-secondary btn-sm" href="/r/{survey.slug}" target="_blank" rel="noopener">{t('overview.viewResults')}</a>
+          <a class="btn-secondary btn-sm" href="/r/{survey.slug}#k={survey.resultsLinkKey}" target="_blank" rel="noopener">{t('overview.viewResults')}</a>
           <button class="btn-secondary btn-sm" disabled={main.busy} onclick={() => act(() => api.post(`/api/admin/${survey.slug}/unpublish`))}>{t('matching.unpublish')}</button>
         </span>
       </div>

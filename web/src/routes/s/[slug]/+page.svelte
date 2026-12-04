@@ -4,6 +4,7 @@
   import type { StudentSurveyDto, StudentSurveyInfoDto, SubmissionReceiptDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
   import { formatDate, localTz } from '$lib/format';
+  import { linkKeyFromHash, linkKeyHeaders } from '$lib/links';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
   import FileList from '$components/FileList.svelte';
@@ -25,10 +26,15 @@
   let receipt = $state<SubmissionReceiptDto | null>(null);
 
   const draftKey = $derived(`draft:${slug}`);
+  // Secret part of the link (#k=...); sent as a header, never as part of a URL.
+  let linkKey = $state<string | null>(null);
+  const keyHeaders = $derived(linkKeyHeaders(linkKey));
+  const resultsHref = $derived(`/r/${slug}${info?.resultsLinkKey ? `#k=${info.resultsLinkKey}` : ''}`);
 
   async function load() {
+    linkKey = linkKeyFromHash();
     try {
-      const i = await api.get<StudentSurveyInfoDto & { unlocked: boolean }>(`/api/s/${slug}`);
+      const i = await api.get<StudentSurveyInfoDto & { unlocked: boolean }>(`/api/s/${slug}`, linkKeyHeaders(linkKey));
       info = i;
       if (i.unlocked) await loadSurvey();
     } catch (e) {
@@ -59,7 +65,13 @@
     }
   });
 
-  onMount(load);
+  onMount(() => {
+    load();
+    // A corrected link (#k=...) pasted into the same tab only changes the hash: start over with the new key.
+    const onHash = () => window.location.reload();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  });
 
   const canSubmit = $derived(
     !!survey && survey.effectiveState === 'open' && name.trim().length > 0 && ranking.length >= survey.minRank && ranking.length <= survey.maxRank,
@@ -85,7 +97,7 @@
   const titleOf = (id: number) => survey?.projects.find((p) => p.id === id)?.title ?? '';
 </script>
 
-<svelte:head><title>{info?.title ?? t('app.name')}</title></svelte:head>
+<svelte:head><title>{survey?.title ?? info?.title ?? t('app.name')}</title></svelte:head>
 
 {#if notFound}
   <div class="card mx-auto max-w-lg text-center">
@@ -94,16 +106,19 @@
   </div>
 {:else if !info}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
+{:else if !survey && info.linkStatus === 'invalid' && !info.unlocked}
+  <div class="card mx-auto max-w-lg text-center">
+    <h1 class="text-lg font-semibold">{t('student.linkInvalid')}</h1>
+    <p class="mt-2 text-sm text-neutral-500">{t('student.linkInvalidHint')}</p>
+  </div>
 {:else if !survey}
   <div class="card mx-auto max-w-md">
     <div class="mb-3 flex items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold">{info.title}</h1>
+      <h1 class="text-xl font-semibold">{info.title ?? t('student.protectedTitle')}</h1>
       <StateBadge state={info.effectiveState} />
     </div>
-    <CodeForm endpoint="/api/s/{slug}/unlock" label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={loadSurvey} />
-    {#if info.resultsAvailable}
-      <p class="mt-4 text-center text-sm"><a class="text-brand-600 dark:text-brand-300 underline" href="/r/{slug}">{t('student.toResults')}</a></p>
-    {/if}
+    <!-- Reload the info after unlocking: the results link (with its key) is only handed out to unlocked students. -->
+    <CodeForm endpoint="/api/s/{slug}/unlock" headers={keyHeaders} label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={load} />
   </div>
 {:else if receipt}
   <div class="space-y-4">
@@ -148,7 +163,7 @@
     {#if survey.effectiveState !== 'open'}
       <div class="alert-info">
         {#if survey.effectiveState === 'draft'}{t('student.notOpenYet')}{:else if survey.effectiveState === 'published'}
-          {t('student.published')} <a class="underline" href="/r/{slug}">{t('student.toResults')}</a>
+          {t('student.published')} <a class="underline" href={resultsHref}>{t('student.toResults')}</a>
         {:else}{t('student.closed')}{/if}
       </div>
     {:else}

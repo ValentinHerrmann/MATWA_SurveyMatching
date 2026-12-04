@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
-import { allocationStatsV1, normalizeName, publishedSnapshotV1, rawResultV1 } from '@matwa/shared';
+import { allocationStatsV1 } from '@matwa/shared';
 import { migrations, HEAD } from '../../src/migrations/index';
 import type { Migration } from '../../src/migrations/types';
 import lock from '../../src/migrations/migrations.lock.json';
@@ -66,33 +66,13 @@ function loadFixture(version: number): { dir: string; dbPath: string } {
 function assertInvariants(db: DB): void {
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   expect((db.prepare('PRAGMA integrity_check').get() as any).integrity_check).toBe('ok');
-  // ranks contiguous from 1 per submission
-  const ranks = db.prepare('SELECT submission_id AS s, rank FROM submission_ranks ORDER BY s, rank').all() as { s: number; rank: number }[];
-  const bySub = new Map<number, number[]>();
-  for (const r of ranks) bySub.set(r.s, [...(bySub.get(r.s) ?? []), r.rank]);
-  for (const list of bySub.values()) expect(list).toEqual(list.map((_, i) => i + 1));
-  // ranked projects belong to the same survey as the submission
-  expect(
-    db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM submission_ranks r JOIN submissions s ON s.id = r.submission_id
-         JOIN projects p ON p.id = r.project_id WHERE p.survey_id <> s.survey_id`,
-      )
-      .get(),
-  ).toEqual({ n: 0 });
-  // name_norm is the canonical normalisation of name
-  for (const s of db.prepare('SELECT name, name_norm FROM submissions').all() as { name: string; name_norm: string }[]) {
-    expect(s.name_norm).toBe(normalizeName(s.name));
-  }
   // JSON documents parse with the current schemas
-  for (const a of db.prepare('SELECT stats, raw_result FROM allocations').all() as { stats: string; raw_result: string | null }[]) {
+  for (const a of db.prepare('SELECT stats FROM allocations').all() as { stats: string }[]) {
     allocationStatsV1.parse(JSON.parse(a.stats));
-    if (a.raw_result) rawResultV1.parse(JSON.parse(a.raw_result));
   }
-  for (const s of db.prepare('SELECT status, published_snapshot, published_allocation_id FROM surveys').all() as any[]) {
-    expect(s.status === 'published').toBe(s.published_snapshot !== null);
-    expect(s.published_allocation_id === null).toBe(s.published_snapshot === null);
-    if (s.published_snapshot) publishedSnapshotV1.parse(JSON.parse(s.published_snapshot));
+  for (const s of db.prepare('SELECT status, published_snapshot_enc, published_allocation_id FROM surveys').all() as any[]) {
+    expect(s.status === 'published').toBe(s.published_snapshot_enc !== null);
+    expect(s.published_allocation_id === null).toBe(s.published_snapshot_enc === null);
   }
   // published allocations respect capacities
   const over = db
@@ -102,14 +82,57 @@ function assertInvariants(db: DB): void {
     )
     .all();
   expect(over).toEqual([]);
-  // ready files have UUID storage keys and checksums
-  for (const f of db.prepare(`SELECT uuid, sha256 FROM files WHERE status = 'ready'`).all() as any[]) {
+  // ready files have UUID storage keys
+  for (const f of db.prepare(`SELECT uuid FROM files WHERE status = 'ready'`).all() as any[]) {
     expect(f.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
+  }
+  // no file key is left in plaintext once the server has started
+  expect(db.prepare('SELECT COUNT(*) AS n FROM file_encryption_queue').get()).toEqual({ n: 0 });
+  // every encrypted column holds an encrypted blob
+  const enc: [string, string][] = [
+    ['surveys', 'admin_wrap'], ['surveys', 'secrets_enc'], ['surveys', 'content_enc'], ['surveys', 'student_wrap'],
+    ['projects', 'content_enc'], ['submissions', 'data_enc'], ['files', 'meta_enc'], ['files', 'key_admin'],
+    ['admin_sessions', 'key_wrap'], ['access_sessions', 'key_wrap'],
+  ];
+  for (const [t, c] of enc) {
+    for (const r of db.prepare(`SELECT ${c} AS v FROM ${t}`).all() as { v: string }[]) expect(r.v).toMatch(/^1\.[A-Za-z0-9_-]+$/);
   }
 }
 
-const COUNTED_TABLES = ['surveys', 'projects', 'submissions', 'submission_ranks', 'allocations', 'allocation_assignments', 'files'];
+/** Plaintext that a fixture put into the database must not survive the upgrade anywhere in the file. */
+function assertNoPlaintext(dbPath: string, needles: string[]): void {
+  const bytes = readFileSync(dbPath);
+  const wal = existsSync(`${dbPath}-wal`) ? readFileSync(`${dbPath}-wal`) : Buffer.alloc(0);
+  for (const n of needles) {
+    expect(bytes.includes(Buffer.from(n, 'utf8')), `"${n}" found in database file`).toBe(false);
+    expect(wal.includes(Buffer.from(n, 'utf8')), `"${n}" found in WAL`).toBe(false);
+  }
+}
+
+/** Distinctive strings of a plaintext fixture: titles, names, comments, codes and file names. */
+function plaintextNeedles(expected: FixtureExpect): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => {
+    if (typeof v === 'string' && v.length >= 6) out.add(v.slice(0, 40));
+  };
+  for (const cr of expected.credentials) {
+    add(cr.accessCode);
+    add(cr.resultsCode);
+  }
+  for (const sv of Object.values(expected.projection as Record<string, any>)) {
+    add(sv.title);
+    add(sv.descriptionMd);
+    for (const p of sv.projects) add(p.title);
+    for (const f of sv.files) add(f.filename);
+    for (const x of sv.submissions) {
+      add(x.name);
+      add(x.comment);
+    }
+  }
+  return [...out];
+}
+
+const COUNTED_TABLES = ['surveys', 'projects', 'submissions', 'allocations', 'allocation_assignments', 'files'];
 function rowCounts(db: DB): Record<string, number> {
   return Object.fromEntries(COUNTED_TABLES.map((t) => [t, (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n]));
 }
@@ -166,6 +189,7 @@ describe('migration registry, lock and snapshot (immutability guards)', () => {
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
     expect(db.pragma('synchronous', { simple: true })).toBe(1);
+    expect(db.pragma('secure_delete', { simple: true })).toBe(1);
     db.close();
   });
 
@@ -201,8 +225,8 @@ describe('migration registry, lock and snapshot (immutability guards)', () => {
       name: 'failing',
       up(d) {
         d.exec('CREATE TABLE half_done (x INTEGER) STRICT');
-        d.exec("UPDATE surveys SET title = 'CORRUPTED'");
-        d.exec('DELETE FROM submission_ranks');
+        d.exec("UPDATE surveys SET content_enc = 'CORRUPTED'");
+        d.exec('DELETE FROM allocation_assignments');
         throw new Error('boom');
       },
     };
@@ -336,6 +360,11 @@ describe.each(fixtureVersions())('fixture v%i upgraded to head', (version) => {
       assertInvariants(db);
       expect(describeSchema(db)).toEqual(describeSchema(freshHead()));
       if (version < HEAD) expect(readdirSync(join(dir, 'backups')).some((f) => f.startsWith(`pre-v${version}-to-v${HEAD}-`))).toBe(true);
+      if (version < 2) {
+        assertNoPlaintext(dbPath, plaintextNeedles(expected));
+        const recorded = JSON.parse((db.prepare(`SELECT value FROM meta WHERE key = 'plaintext_backups'`).get() as { value: string }).value);
+        expect(recorded.some((f: string) => f.startsWith(`pre-v${version}-to-v`))).toBe(true);
+      }
       ctx.clock.t = expected.now;
       const projection = await projectAll(ctx, expected.credentials);
       expect(projection).toEqual(expected.projection);

@@ -9,6 +9,8 @@ export function applyPragmas(db: DB): void {
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');
   db.pragma('legacy_alter_table = OFF');
+  // Overwrite deleted content with zeros, so deleted surveys and replaced ciphertext do not linger in free pages.
+  db.pragma('secure_delete = ON');
 }
 
 export function openDb(path: string): DB {

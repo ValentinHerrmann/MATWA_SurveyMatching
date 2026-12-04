@@ -152,6 +152,9 @@ export const transitionSchema = z.object({ to: z.enum(['open', 'closed']) });
 export const deleteSurveySchema = z.object({ confirmSlug: z.string().max(64) });
 export const adminLoginSchema = z.object({ token: z.string().min(10).max(200), pin: z.string().min(4).max(32) });
 export const codeSchema = z.object({ code: z.string().max(CODE_MAX + 10) });
+/** Results unlock: the code is only needed in "code" mode; "public" results need just the link key header. */
+export const resultsUnlockSchema = z.object({ code: z.string().max(CODE_MAX + 10).optional() });
+export const linkRotateSchema = z.object({ target: z.enum(['student', 'results']) });
 
 export const patchProjectSchema = z
   .object({
@@ -296,6 +299,17 @@ export interface AdminSurveyDto {
   accessCode: string;
   resultsMode: ResultsMode;
   resultsCode: string | null;
+  /** Secret part of the student link (`/s/<slug>#k=<key>`). Never sent to the server in the URL. */
+  studentLinkKey: string;
+  /** Secret part of the results link (`/r/<slug>#k=<key>`). */
+  resultsLinkKey: string;
+  /** Links issued before encryption (without `#k=`) still work for this survey. */
+  legacyLinks: { student: boolean; results: boolean };
+  /**
+   * The survey existed before encryption at rest and still uses the keys made during the upgrade. Anyone with a database
+   * copy from before the upgrade can derive them; re-encrypting the survey (new keys and links) ends that.
+   */
+  keysFromUpgrade: boolean;
   publishedAllocationId: number | null;
   publishedAt: number | null;
   publishedStale: boolean;
@@ -359,12 +373,38 @@ export interface PublicConfigDto {
   version: string;
 }
 
+/**
+ * ok: the link carries the right key. legacy: an old link without key, still accepted for this survey.
+ * invalid: the key is missing or wrong; the survey cannot be unlocked with this link.
+ */
+export type LinkStatus = 'ok' | 'legacy' | 'invalid';
+
 export interface StudentSurveyInfoDto {
-  title: string;
+  /** Null unless the link key (or a session) allows decrypting it. */
+  title: string | null;
+  linkStatus: LinkStatus;
   effectiveState: EffectiveState;
   closesAt: number | null;
   timezone: string;
   resultsAvailable: boolean;
+  /** Key for the results link, when results are available and the student link carries its key. */
+  resultsLinkKey: string | null;
+}
+
+export interface ResultsInfoDto {
+  title: string | null;
+  linkStatus: LinkStatus;
+  published: boolean;
+  needsCode: boolean;
+  unlocked: boolean;
+}
+
+export interface CreatedSurveyDto {
+  slug: string;
+  adminToken: string;
+  pin: string;
+  studentLinkKey: string;
+  resultsLinkKey: string;
 }
 
 export interface StudentSurveyDto {

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Client, createSurvey, createTestContext, json, openSurvey, type TestCtx } from './helpers';
+import { Client, createSurvey, createTestContext, json, openSurvey, studentClient, type TestCtx } from './helpers';
 import { cleanupExpired, sweepOrphans } from '../src/jobs/maintenance';
 import { sanitizeFilename } from '../src/routes/files';
 
@@ -19,7 +19,7 @@ async function upload(admin: Client, slug: string, name: string, data: Uint8Arra
 }
 
 describe('uploads', () => {
-  it('stores PDF (magic checked), markdown and other files with sha256', async () => {
+  it('stores PDF (magic checked), markdown and other files, encrypted at rest', async () => {
     const { admin, slug } = await createSurvey(ctx);
     const pdf = await json(await upload(admin, slug, 'Anleitung ä.pdf', PDF, { 'content-type': 'application/pdf' }));
     expect(pdf).toMatchObject({ filename: 'Anleitung ä.pdf', mime: 'application/pdf', kind: 'pdf', visibility: 'both' });
@@ -27,10 +27,16 @@ describe('uploads', () => {
     expect(fake).toMatchObject({ mime: 'application/octet-stream', kind: 'other' });
     const md = await json(await upload(admin, slug, 'info.md', new TextEncoder().encode('# Hi')));
     expect(md.kind).toBe('markdown');
-    const row = ctx.deps.db.prepare('SELECT sha256, status FROM files WHERE uuid = ?').get(pdf.uuid) as any;
+    const row = ctx.deps.db.prepare('SELECT status, meta_enc FROM files WHERE uuid = ?').get(pdf.uuid) as any;
     expect(row.status).toBe('ready');
-    expect(row.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.meta_enc).not.toContain('Anleitung');
     expect(existsSync(join(ctx.deps.filesDir, pdf.uuid))).toBe(true);
+    // on disk: encrypted format, no plaintext; through the API: the original bytes
+    const onDisk = readFileSync(join(ctx.deps.filesDir, pdf.uuid));
+    expect(onDisk.subarray(0, 8).toString('latin1')).toBe('MATWAE1\n');
+    expect(onDisk.includes(Buffer.from('%PDF-'))).toBe(false);
+    const back = new Uint8Array(await (await admin.get(`/api/files/${pdf.uuid}`)).arrayBuffer());
+    expect(Buffer.from(back).equals(Buffer.from(PDF))).toBe(true);
     expect(readdirSync(join(ctx.deps.filesDir, '.tmp'))).toEqual([]);
   });
 
@@ -71,7 +77,7 @@ describe('download access matrix and headers', () => {
     const resultsFile = await json(await upload(admin, slug, 'page.html', new TextEncoder().encode('<script>alert(1)</script>'), { 'x-visibility': 'results' }));
     const anon = new Client(ctx);
     expect((await anon.get(`/api/files/${surveyFile.uuid}`)).status).toBe(404);
-    const student = new Client(ctx);
+    const student = studentClient(ctx, slug);
     await student.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
     const pdfRes = await student.get(`/api/files/${surveyFile.uuid}`);
     expect(pdfRes.status).toBe(200);
@@ -129,8 +135,8 @@ describe('maintenance jobs', () => {
     utimesSync(tmp, old, old);
     ctx.deps.db
       .prepare(
-        `INSERT INTO files (uuid, survey_id, project_id, visibility, filename, mime, size, sha256, status, created_at)
-         VALUES (?, (SELECT id FROM surveys LIMIT 1), NULL, 'both', 'stuck', 'x', 1, NULL, 'uploading', ?)`,
+        `INSERT INTO files (uuid, survey_id, project_id, visibility, size, status, created_at, meta_enc, key_admin, key_survey, key_results)
+         VALUES (?, (SELECT id FROM surveys LIMIT 1), NULL, 'both', 1, 'uploading', ?, '1.x', '1.x', '1.x', '1.x')`,
       )
       .run(randomUUID(), ctx.clock.t - 2 * 3_600_000);
     // files on disk are judged by real mtime; move our clock to real time for the sweep

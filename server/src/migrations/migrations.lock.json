@@ -1,11 +1,14 @@
 {
   "migrations": {
-    "1": "63c00bb461b29588864afd5ec38520f6c68d3b11ed8d4ffa12fe8d10c68e6fca"
+    "1": "63c00bb461b29588864afd5ec38520f6c68d3b11ed8d4ffa12fe8d10c68e6fca",
+    "2": "ebdb07a42590593a7eb940f7d9805ca3904c9f9e9b18c4d4900e636cfa81bd12"
   },
   "fixtures": {
     "v1.expect.json": "ce1db5c79f17e7e13b6584c20c88bf439a89ffa7d7fc757514e6cbd1634c5399",
-    "v1.sql": "8c4d3e19d083077252422b4b15f2c897f6eca669927c4d8a260bd666b0c2a2b3"
+    "v1.sql": "8c4d3e19d083077252422b4b15f2c897f6eca669927c4d8a260bd666b0c2a2b3",
+    "v2.expect.json": "d1db9318b0c081a4deef344f76625b25237901be4250862c6bc72ca07fbf37bd",
+    "v2.sql": "a1986fc27d5942ebd0fcc579f9c779e74c33563c583fe65598bdd1159c3e37ee"
   },
-  "head": 1,
-  "schemaSha": "991a828ce6c29d0e363e645f19a10fa1de5be4eb8c4a325a6cc9f473a450a141"
+  "head": 2,
+  "schemaSha": "e372ecae0469a916ef6dd88c3f69cb7e96900b4f1d77ca110539a3abc34f1a3c"
 }

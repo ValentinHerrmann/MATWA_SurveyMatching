@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HEAD } from '../src/migrations/index';
 import { dumpDatabase } from '../src/db/dump';
-import { Client, createSurvey, createTestContext, openSurvey, studentSubmit } from '../test/helpers';
+import { createSurvey, createTestContext, openSurvey, studentClient, studentSubmit } from '../test/helpers';
 import { projectAll, type FixtureCredential, type FixtureExpect } from '../test/migrations/projection';
 
 const dir = fileURLToPath(new URL('../test/fixtures/db/', import.meta.url));
@@ -33,7 +33,16 @@ const enc = (s: string) => new TextEncoder().encode(s);
 async function make(overrides: Record<string, unknown>, extra: Partial<FixtureCredential> = {}) {
   const r = await createSurvey(ctx, overrides);
   const body = { accessCode: 'STUDENT1', resultsCode: 'RESULTS1', ...overrides } as any;
-  creds.push({ slug: r.slug, adminToken: r.adminToken, pin: r.pin, accessCode: body.accessCode, resultsCode: body.resultsCode, ...extra });
+  creds.push({
+    slug: r.slug,
+    adminToken: r.adminToken,
+    pin: r.pin,
+    accessCode: body.accessCode,
+    resultsCode: body.resultsCode,
+    studentLinkKey: r.studentLinkKey,
+    resultsLinkKey: r.resultsLinkKey,
+    ...extra,
+  });
   return r;
 }
 
@@ -58,7 +67,7 @@ await make({
   await studentSubmit(ctx, slug, 'Zoë 🎉', [a, b, g, d]);
   await studentSubmit(ctx, slug, 'Ömer Çelik', [d]);
   await studentSubmit(ctx, slug, "O'Brien; \"quoted\"", [g, a]);
-  const s = new Client(ctx, '203.0.113.60');
+  const s = studentClient(ctx, slug, '203.0.113.60');
   await j(await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' }));
   await j(await s.post(`/api/s/${slug}/submissions`, { name: 'Max Mustermann', ranking: [b], comment: 'K'.repeat(2000) }));
   const subs = await j(await admin.get(`/api/admin/${slug}/submissions`));

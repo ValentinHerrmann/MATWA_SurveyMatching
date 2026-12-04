@@ -3,15 +3,19 @@
  *   node dist/cli.js migrate --status     show schema version and pending migrations
  *   node dist/cli.js migrate --dry-run    migrate a temporary copy of the database and report
  *   node dist/cli.js backup               write a consistent backup to DATA_DIR/backups
- *   node dist/cli.js reset-admin <slug>   issue a new admin link + PIN for a survey (old ones stop working)
+ *   node dist/cli.js purge-plaintext-backups   delete backups written before encryption at rest (they hold plaintext)
+ *
+ * There is deliberately no command to reset a survey's admin access: survey data is encrypted with keys derived from
+ * the admin link, so the server operator can neither read it nor take a survey over. A lost admin link + PIN cannot
+ * be recovered.
  */
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP_VERSION } from './config';
-import { hashPin, randomPin, randomToken, sha256Hex } from './auth';
 import { dataPaths } from './bootstrap';
-import { getUserVersion, migrate, migrationStatus, vacuumInto } from './db/migrate';
+import { migrate, migrationStatus, vacuumInto } from './db/migrate';
+import { purgePlaintextBackups } from './jobs/maintenance';
 import { openDb } from './db/open';
 import lock from './migrations/migrations.lock.json';
 import { migrations } from './migrations/index';
@@ -70,25 +74,12 @@ switch (cmd) {
     console.log(target);
     break;
   }
-  case 'reset-admin': {
-    const slug = args[0];
-    if (!slug) fail('Usage: reset-admin <slug>');
+  case 'purge-plaintext-backups': {
     const db = requireDb();
-    if (getUserVersion(db) !== migrations.length) fail('Database is not at the current schema version; start the server first.');
-    const token = randomToken();
-    const pin = randomPin();
-    const res = db
-      .prepare(
-        `UPDATE surveys SET admin_token_hash = ?, pin_hash = ?, admin_epoch = admin_epoch + 1, pin_fail_count = 0,
-           pin_locked_until = NULL, updated_at = ? WHERE slug = ?`,
-      )
-      .run(sha256Hex(token), hashPin(pin), Date.now(), slug);
-    if (res.changes !== 1) fail(`No survey with slug ${slug}`);
-    db.prepare('DELETE FROM admin_sessions WHERE survey_id = (SELECT id FROM surveys WHERE slug = ?)').run(slug);
-    const origin = process.env.PUBLIC_ORIGIN ?? '';
-    console.log(JSON.stringify({ adminLink: `${origin}/a/${slug}#t=${token}`, pin }, null, 2));
+    const removed = purgePlaintextBackups(db, paths.backupDir, Date.now(), 0);
+    console.log(JSON.stringify({ removed }, null, 2));
     break;
   }
   default:
-    fail('Commands: migrate --status | migrate --dry-run | backup | reset-admin <slug>');
+    fail('Commands: migrate --status | migrate --dry-run | backup | purge-plaintext-backups');
 }

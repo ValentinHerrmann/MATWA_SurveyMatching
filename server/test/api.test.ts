@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { extractMatching, parseMatching } from '@matwa/shared';
 import { readFileSync } from 'node:fs';
-import { Client, createSurvey, createTestContext, json, openSurvey, ORIGIN, studentSubmit, surveyBody, type TestCtx } from './helpers';
+import { Client, createSurvey, createTestContext, json, openSurvey, ORIGIN, resultsClient, studentClient, studentSubmit, surveyBody, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
 beforeEach(() => {
@@ -115,7 +115,7 @@ describe('student flow', () => {
     const { admin, slug } = await createSurvey(ctx);
     const st = await adminState(admin, slug);
     const [a, b, g] = st.projects.map((p: any) => p.id);
-    const s = new Client(ctx);
+    const s = studentClient(ctx, slug);
     const info = await json(await s.get(`/api/s/${slug}`));
     expect(info.effectiveState).toBe('draft');
     expect((await s.get(`/api/s/${slug}/survey`)).status).toBe(401);
@@ -151,7 +151,7 @@ describe('student flow', () => {
   it('changing the access code ends student sessions', async () => {
     const { admin, slug } = await createSurvey(ctx);
     await openSurvey(admin, slug);
-    const s = new Client(ctx);
+    const s = studentClient(ctx, slug);
     await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
     expect((await s.get(`/api/s/${slug}/survey`)).status).toBe(200);
     const st = await adminState(admin, slug);
@@ -169,17 +169,17 @@ describe('student flow', () => {
     ctx.clock.t = st.closesAt;
     const res = await studentSubmit(ctx, slug, 'Late Larry', [a, b]);
     expect(res.status).toBe(403);
-    expect((await json(await new Client(ctx).get(`/api/s/${slug}`))).effectiveState).toBe('deadline_passed');
+    expect((await json(await studentClient(ctx, slug).get(`/api/s/${slug}`))).effectiveState).toBe('deadline_passed');
   });
 
   it('only counts failed code attempts for rate limiting (lecture hall NAT)', async () => {
     const { admin, slug } = await createSurvey(ctx);
     await openSurvey(admin, slug);
     for (let i = 0; i < 60; i++) {
-      const s = new Client(ctx, '203.0.113.99');
+      const s = studentClient(ctx, slug, '203.0.113.99');
       expect((await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' })).status).toBe(204);
     }
-    const bad = new Client(ctx, '203.0.113.98');
+    const bad = studentClient(ctx, slug, '203.0.113.98');
     for (let i = 0; i < 30; i++) expect((await bad.post(`/api/s/${slug}/unlock`, { code: 'nope00' })).status).toBe(401);
     expect((await bad.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' })).status).toBe(429);
   });
@@ -197,7 +197,7 @@ describe('projects', () => {
     expect((await json(del)).error.code).toBe('PROJECT_REFERENCED');
     expect((await admin.del(`/api/admin/${slug}/projects/${g}`)).status).toBe(204);
     expect((await admin.patch(`/api/admin/${slug}/projects/${a}`, { withdrawn: true })).status).toBe(204);
-    const s = new Client(ctx);
+    const s = studentClient(ctx, slug);
     await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
     const sv = await json(await s.get(`/api/s/${slug}/survey`));
     expect(sv.projects.map((p: any) => p.title)).toEqual(['Beta']);
@@ -276,7 +276,7 @@ describe('matching, publishing and results', () => {
     expect((await json(pub)).status).toBe('published');
 
     // results with code
-    const r = new Client(ctx, '203.0.113.200');
+    const r = resultsClient(ctx, slug, '203.0.113.200');
     expect((await json(await r.get(`/api/r/${slug}`))).needsCode).toBe(true);
     expect((await r.get(`/api/r/${slug}/results`)).status).toBe(401);
     expect((await r.post(`/api/r/${slug}/unlock`, { code: 'RESULTS1' })).status).toBe(204);
@@ -336,11 +336,15 @@ describe('matching, publishing and results', () => {
     expect(alloc.stats.unmatched).toBe(4);
     await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' });
     await admin.post(`/api/admin/${slug}/publish`, { allocationId: alloc.id });
-    const anon = new Client(ctx);
+    const anon = resultsClient(ctx, slug);
     expect((await anon.get(`/api/r/${slug}/results`)).status).toBe(404);
     expect((await admin.get(`/api/r/${slug}/results`)).status).toBe(200);
     const st2 = await adminState(admin, slug);
     await admin.patch(`/api/admin/${slug}`, { rev: st2.rev, resultsMode: 'public' });
+    // public results still need the results link key; the page unlocks with it automatically
+    expect((await anon.get(`/api/r/${slug}/results`)).status).toBe(401);
+    expect((await new Client(ctx).post(`/api/r/${slug}/unlock`, {})).status).toBe(401);
+    expect((await anon.post(`/api/r/${slug}/unlock`, {})).status).toBe(204);
     const res = await json(await anon.get(`/api/r/${slug}/results`));
     expect(res.unmatched).toEqual(['Anna', 'Ben', 'Cem', 'Dana']);
   });
@@ -386,7 +390,7 @@ describe('survey lifecycle', () => {
     expect((await admin.post(`/api/admin/${slug}/publish`, { allocationId: alloc.id })).status).toBe(200);
     expect((await admin.del(`/api/admin/${slug}`, { confirmSlug: 'nope' })).status).toBe(422);
     expect((await admin.del(`/api/admin/${slug}`, { confirmSlug: slug })).status).toBe(204);
-    for (const t of ['surveys', 'projects', 'submissions', 'submission_ranks', 'allocations', 'allocation_assignments', 'files']) {
+    for (const t of ['surveys', 'projects', 'submissions', 'allocations', 'allocation_assignments', 'files']) {
       expect((ctx.deps.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n).toBe(0);
     }
   });

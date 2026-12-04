@@ -61,10 +61,12 @@ export class Client {
   constructor(
     private readonly ctx: TestCtx,
     private readonly ip = '203.0.113.1',
+    /** Sent as X-Link-Key (the secret part of a student or results link). */
+    public linkKey?: string,
   ) {}
 
   async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
-    const h: Record<string, string> = { origin: ORIGIN, 'x-client-ip': this.ip, ...headers };
+    const h: Record<string, string> = { origin: ORIGIN, 'x-client-ip': this.ip, ...(this.linkKey ? { 'x-link-key': this.linkKey } : {}), ...headers };
     if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     let payload: RequestInit["body"] | undefined;
     if (body instanceof Uint8Array || typeof body === 'string') {
@@ -125,8 +127,17 @@ export async function createSurvey(ctx: TestCtx, overrides: Record<string, unkno
   const admin = new Client(ctx, '198.51.100.7');
   const res = await admin.post('/api/surveys', surveyBody(ctx, overrides));
   if (res.status !== 201) throw new Error(`create failed ${res.status} ${await res.text()}`);
-  const { slug, adminToken, pin } = await json(res);
-  return { admin, slug: slug as string, adminToken: adminToken as string, pin: pin as string };
+  const { slug, adminToken, pin, studentLinkKey, resultsLinkKey } = await json(res);
+  studentKeys.set(slug, studentLinkKey);
+  resultsKeys.set(slug, resultsLinkKey);
+  return {
+    admin,
+    slug: slug as string,
+    adminToken: adminToken as string,
+    pin: pin as string,
+    studentLinkKey: studentLinkKey as string,
+    resultsLinkKey: resultsLinkKey as string,
+  };
 }
 
 export async function openSurvey(admin: Client, slug: string) {
@@ -135,8 +146,19 @@ export async function openSurvey(admin: Client, slug: string) {
   return json(res);
 }
 
+/** Link key of each survey created through createSurvey, so helpers can build valid student links. */
+export const studentKeys = new Map<string, string>();
+export const resultsKeys = new Map<string, string>();
+
+export function studentClient(ctx: TestCtx, slug: string, ip = '203.0.113.50'): Client {
+  return new Client(ctx, ip, studentKeys.get(slug));
+}
+export function resultsClient(ctx: TestCtx, slug: string, ip = '203.0.113.60'): Client {
+  return new Client(ctx, ip, resultsKeys.get(slug));
+}
+
 export async function studentSubmit(ctx: TestCtx, slug: string, name: string, ranking: number[], ip = '203.0.113.50') {
-  const s = new Client(ctx, ip);
+  const s = studentClient(ctx, slug, ip);
   const u = await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
   if (u.status !== 204) throw new Error(`unlock failed ${u.status}`);
   return s.post(`/api/s/${slug}/submissions`, { name, ranking, comment: 'hi' });

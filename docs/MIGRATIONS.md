@@ -45,9 +45,11 @@ docker compose run --rm app node dist/cli.js migrate --dry-run
 1. **Never edit, rename, reorder or delete a released migration.** Its hash is pinned in
    `migrations.lock.json`. CI rejects any change that is not an addition (`A`) to migration or
    fixture files.
-2. **Migrations are self-contained.** They may only import from `server/src/migrations/`. Helpers
-   are frozen copies under `migrations/lib/vN/`; to change a helper, add `lib/vN+1/`. `pnpm lint`
-   checks this.
+2. **Migrations are self-contained.** They may only import from `server/src/migrations/` (and
+   `node:crypto`, which is pure computation). Helpers are frozen copies under `migrations/lib/vN/`; to
+   change a helper, add `lib/vN+1/`. `pnpm lint` checks this. The encryption formats live in
+   `lib/v1/crypto.ts`; the app re-exports that module, so data written by a migration and by the
+   server are interchangeable.
 3. **No `VACUUM`, no `journal_mode` changes, no file or network I/O** inside migrations.
 4. **Rebuilding a table** (changing constraints, dropping a column, ...) must use
    `lib/v1/rebuildTable.ts`. It follows SQLite's 12-step procedure and asserts that foreign keys are
@@ -106,4 +108,12 @@ directly on the VPS:
 
 `cat /opt/matwa/.previous-version` shows the version that ran before the last deploy.
 
-Uploaded files (`data/files/`) are never changed by migrations, so restoring the database is enough.
+Uploaded files (`data/files/`) are never changed by migrations themselves.
+
+**Exception: rolling back across migration 2 (`encrypt_at_rest`).** On its first start, the
+version with this migration encrypts every uploaded file in place. The pre-migration database backup
+still works with the old version, but the old version cannot read the encrypted files, and there is no
+decryption command (that would defeat the purpose). To be able to roll back across this upgrade, copy
+`data/files/` aside before deploying it. After a successful upgrade, delete that copy, because it holds
+plaintext. Migration 2 also removes plaintext columns in the same release, an intentional exception
+to rule 8: keeping them for a rollback window would keep the plaintext.

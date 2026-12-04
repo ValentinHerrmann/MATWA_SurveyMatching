@@ -17,6 +17,13 @@ survey.example.org {
 
 	encode zstd gzip
 
+	# No access log on purpose. If you add one, keep the link keys out of it: they unlock survey data.
+	# log {
+	# 	format filter {
+	# 		request>headers>X-Link-Key delete
+	# 	}
+	# }
+
 	# Slightly above FILE_MAX_MB; the app enforces the exact limits itself.
 	request_body {
 		max_size 100MB
