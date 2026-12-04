@@ -58,7 +58,9 @@ class SeedClient {
   ) {}
 
   async req<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
-    const h: Record<string, string> = { origin: this.deps.config.publicOrigin, [this.deps.config.clientIpHeader]: 'demo-seed', ...headers };
+    const h: Record<string, string> = { origin: this.deps.config.publicOrigin, ...headers };
+    // Without a configured header the server uses the socket address; there is none for in-process requests.
+    if (this.deps.config.clientIpHeader) h[this.deps.config.clientIpHeader] = 'demo-seed';
     if (this.linkKey) h['x-link-key'] = this.linkKey;
     if (this.cookies.size) h.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     let payload: Uint8Array | string | undefined;
@@ -98,7 +100,8 @@ export async function seedDemoSurvey(deps: AppDeps, lang: DemoLang): Promise<Dem
   const clock = { t: realNow - 12 * DAY_MS };
   const app = createApp({
     ...deps,
-    config: { ...deps.config, creationKey: '', allowOpenCreation: true, staticDir: '' },
+    // The demo surveys are not subject to the survey quotas (they do not count towards them either, see routes/create.ts).
+    config: { ...deps.config, creationKey: '', allowOpenCreation: true, staticDir: '', maxActiveSurveys: Infinity, maxSurveysPerIp: Infinity },
     now: () => clock.t,
     turnstile: null,
     limiter: new RateLimiter(() => clock.t),
@@ -238,39 +241,55 @@ export function demoNeedsSeed(deps: AppDeps, reg: DemoRegistry | null): boolean 
   });
 }
 
-let running: Promise<void> | null = null;
+let queue: Promise<void> = Promise.resolve();
 
 /**
  * Keeps the read-only demo surveys in place (at startup and from the hourly job): creates them when they are missing or
  * stale and only then removes the old ones, so the demo link keeps working meanwhile. With DEMO_SURVEY=false the demo
- * surveys are removed.
+ * surveys are removed. Calls run one after another; a call that finds the demo up to date does nothing.
  */
 export function ensureDemo(deps: AppDeps): Promise<void> {
-  running ??= (async () => {
-    const reg = readDemoRegistry(deps.db);
-    const oldSlugs = Object.values(reg?.surveys ?? {}).map((s) => s.slug);
-    if (!deps.config.demoSurvey) {
-      if (reg) {
-        writeDemoRegistry(deps.db, null);
-        deleteBySlug(deps, oldSlugs);
-        deps.log.info('demo.removed');
-      }
-      return;
+  const run = queue.then(() => syncDemo(deps));
+  queue = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Old demo surveys stay in the registry as `retired` (and so stay read-only) until they are deleted: their credentials
+ * were public, so they must never become writable.
+ */
+function retire(deps: AppDeps, reg: DemoRegistry | null, next: DemoRegistry | null, slugs: string[]): void {
+  const retired = [...new Set([...(reg?.retired ?? []), ...slugs])];
+  if (retired.length) {
+    writeDemoRegistry(deps.db, { ...(next ?? { version: 0, seededAt: 0, surveys: {} }), retired });
+    deleteBySlug(deps, retired);
+  }
+  writeDemoRegistry(deps.db, next);
+}
+
+async function syncDemo(deps: AppDeps): Promise<void> {
+  const reg = readDemoRegistry(deps.db);
+  const oldSlugs = Object.values(reg?.surveys ?? {}).map((s) => s.slug);
+  if (!deps.config.demoSurvey) {
+    if (reg) {
+      retire(deps, reg, null, oldSlugs);
+      deps.log.info('demo.removed');
     }
-    if (!demoNeedsSeed(deps, reg)) return;
-    const surveys: DemoRegistry['surveys'] = {};
-    try {
-      for (const lang of DEMO_LANGS) surveys[lang] = await seedDemoSurvey(deps, lang);
-    } catch (e) {
-      deleteBySlug(deps, Object.values(surveys).map((s) => s.slug));
-      deps.log.error('demo.seed_failed', { error: (e as Error).message });
-      return;
-    }
-    writeDemoRegistry(deps.db, { version: DEMO_CONTENT_VERSION, seededAt: deps.now(), surveys });
-    deleteBySlug(deps, oldSlugs);
-    deps.log.info('demo.seeded', { slugs: Object.values(surveys).map((s) => s.slug) });
-  })().finally(() => {
-    running = null;
-  });
-  return running;
+    return;
+  }
+  if (!demoNeedsSeed(deps, reg)) {
+    // Leftovers of a renewal that was interrupted before the old surveys were deleted.
+    if (reg?.retired?.length) retire(deps, reg, { version: reg.version, seededAt: reg.seededAt, surveys: reg.surveys }, []);
+    return;
+  }
+  const surveys: DemoRegistry['surveys'] = {};
+  try {
+    for (const lang of DEMO_LANGS) surveys[lang] = await seedDemoSurvey(deps, lang);
+  } catch (e) {
+    deleteBySlug(deps, Object.values(surveys).map((s) => s.slug));
+    deps.log.error('demo.seed_failed', { error: (e as Error).message });
+    return;
+  }
+  retire(deps, reg, { version: DEMO_CONTENT_VERSION, seededAt: deps.now(), surveys }, oldSlugs);
+  deps.log.info('demo.seeded', { slugs: Object.values(surveys).map((s) => s.slug) });
 }

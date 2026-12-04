@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildInstance, DAY_MS, type AdminSurveyDto, type AllocationDto, type DemoInfoDto, type SubmissionDto } from '@matwa/shared';
 import { DEMO_STUDENTS, demoInstanceInput } from '../src/demo/content';
 import fixture from '../src/demo/matwa.json';
-import { readDemoRegistry } from '../src/demo/registry';
+import { readDemoRegistry, writeDemoRegistry } from '../src/demo/registry';
 import { ensureDemo } from '../src/demo/seed';
 import { Client, createTestContext, surveyBody, type TestCtx } from './helpers';
 
@@ -136,6 +136,31 @@ describe('demo survey', () => {
     await ensureDemo(off);
     expect(readDemoRegistry(ctx.deps.db)).toBeNull();
     expect(ctx.deps.db.prepare('SELECT COUNT(*) AS n FROM surveys').get()).toEqual({ n: 0 });
+  });
+
+  it('works without a client IP header, outside the survey quotas, and for a whole class on one network', { timeout: 60_000 }, async () => {
+    await seeded({ CLIENT_IP_HEADER: '', MAX_ACTIVE_SURVEYS: '1', MAX_SURVEYS_PER_IP: '1' });
+    expect(readDemoRegistry(ctx.deps.db)).not.toBeNull();
+    // The demo surveys do not use up the quota of real surveys.
+    expect((await new Client(ctx).post('/api/surveys', surveyBody(ctx))).status).toBe(201);
+    const info = (await json(await new Client(ctx).get('/api/demo?lang=en'))) as DemoInfoDto;
+    for (let i = 0; i < 40; i++) {
+      expect((await new Client(ctx).post(`/api/admin/${info.slug}/session`, { token: info.adminToken, pin: info.pin })).status).toBe(204);
+    }
+  });
+
+  it('keeps replaced demo surveys read-only until they are deleted', { timeout: 90_000 }, async () => {
+    await seeded();
+    const { admin, info } = await demoAdmin();
+    const reg = readDemoRegistry(ctx.deps.db)!;
+    // As if a renewal stopped after registering the new surveys but before deleting this one.
+    const { en: _old, ...rest } = reg.surveys;
+    writeDemoRegistry(ctx.deps.db, { ...reg, surveys: rest, retired: [info.slug] });
+    const survey = (await json(await admin.get(`/api/admin/${info.slug}`))) as AdminSurveyDto;
+    expect((await admin.patch(`/api/admin/${info.slug}`, { rev: survey.rev, title: 'Hacked' })).status).toBe(403);
+    await ensureDemo(ctx.deps);
+    expect(ctx.deps.db.prepare('SELECT 1 FROM surveys WHERE slug = ?').get(info.slug)).toBeUndefined();
+    expect(readDemoRegistry(ctx.deps.db)!.retired ?? []).toEqual([]);
   });
 
   it('is not offered when switched off', async () => {

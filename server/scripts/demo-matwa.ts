@@ -49,7 +49,14 @@ for (const algorithm of DEMO_ALGORITHMS) {
 // student to a free place they also ranked.
 const base = new Map(assignmentsOf.get(DEMO_MANUAL_BASE)!);
 const caps = new Map(input.projects.map((p) => [p.projectId, p.capacity]));
-const rankOf = (sid: number, pid: number | undefined) => (pid === undefined ? Infinity : rankings.get(sid)!.indexOf(pid) + 1);
+// Finite penalties keep the scores comparable when someone is unmatched or placed on an option they did not rank.
+const UNRANKED = 50;
+const UNMATCHED = 100;
+const rankOf = (sid: number, pid: number | undefined) => {
+  if (pid === undefined) return UNMATCHED;
+  const i = rankings.get(sid)!.indexOf(pid);
+  return i < 0 ? UNRANKED : i + 1;
+};
 const load = (a: Map<number, number>) => {
   const m = new Map<number, number>();
   for (const p of a.values()) m.set(p, (m.get(p) ?? 0) + 1);

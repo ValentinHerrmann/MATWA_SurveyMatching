@@ -5,7 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { checkInstance, runAlgorithm } from '$lib/matws';
-  import { allocationLabels } from '$lib/allocationNames';
+  import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
@@ -176,12 +176,7 @@
   const time = (ms: number) => formatDate(ms, i18n.locale, survey.timezone);
   /** Alternatives are named by what they are good at; the MATWA algorithm is a muted detail. */
   const labels = $derived(allocationLabels(data.allocations));
-  const nameOf = (a: AllocationDto): string => {
-    const l = labels.get(a.id);
-    if (!l) return a.algorithm;
-    const base = l.kind === 'other' ? a.algorithm || t('alloc.kind.other') : t(`alloc.kind.${l.kind}`);
-    return l.n ? `${base} (${l.n})` : base;
-  };
+  const nameOf = (a: AllocationDto): string => allocationName(a, labels, t);
   const explain = (a: AllocationDto): string | null => {
     const kind = labels.get(a.id)?.kind;
     return kind && kind !== 'other' && kind !== 'pasted' ? t(`alloc.kindText.${kind}`) : null;

@@ -3,7 +3,7 @@ import { createSurveySchema, DAY_MS, MAX_EXPIRY_DAYS, MAX_PROJECTS, cleanDisplay
 import { hashPin, hmacHex, randomPin, randomSlug, randomToken, safeEqual } from '../auth';
 import { APP_VERSION } from '../config';
 import { immediate } from '../db/open';
-import { demoFor } from '../demo/registry';
+import { demoFor, demoSlugs } from '../demo/registry';
 import type { AppDeps } from '../deps';
 import { ApiError, rateLimited, readJson } from '../http';
 import { clientIp, LIMITS } from '../security';
@@ -91,13 +91,17 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
     const k = crypto.columns;
 
     const created = immediate(deps.db, () => {
-      const active = deps.db.prepare('SELECT COUNT(*) AS n FROM surveys WHERE expires_at > ?').get(now) as { n: number };
+      // The read-only demo surveys do not use up the quota.
+      const demo = JSON.stringify([...demoSlugs(deps.db)]);
+      const active = deps.db
+        .prepare('SELECT COUNT(*) AS n FROM surveys WHERE expires_at > ? AND slug NOT IN (SELECT value FROM json_each(?))')
+        .get(now, demo) as { n: number };
       if (active.n >= deps.config.maxActiveSurveys) {
         throw new ApiError(429, 'QUOTA_EXCEEDED', 'This server has reached its survey limit');
       }
       const perIp = deps.db
-        .prepare('SELECT COUNT(*) AS n FROM surveys WHERE expires_at > ? AND created_ip_hmac = ?')
-        .get(now, ipHmac) as { n: number };
+        .prepare('SELECT COUNT(*) AS n FROM surveys WHERE expires_at > ? AND created_ip_hmac = ? AND slug NOT IN (SELECT value FROM json_each(?))')
+        .get(now, ipHmac, demo) as { n: number };
       if (perIp.n >= deps.config.maxSurveysPerIp) {
         throw new ApiError(429, 'QUOTA_EXCEEDED', 'Too many active surveys from your network');
       }

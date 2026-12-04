@@ -13,6 +13,8 @@ export interface DemoRegistry {
   version: number;
   seededAt: number;
   surveys: Partial<Record<DemoLang, DemoInfoDto>>;
+  /** Replaced demo surveys that are not deleted yet; they stay read-only until then. */
+  retired?: string[];
 }
 
 const KEY = 'demo_surveys';
@@ -34,7 +36,7 @@ export function writeDemoRegistry(db: DB, reg: DemoRegistry | null): void {
 
 export function demoSlugs(db: DB): Set<string> {
   const reg = readDemoRegistry(db);
-  return new Set(Object.values(reg?.surveys ?? {}).map((s) => s.slug));
+  return new Set([...Object.values(reg?.surveys ?? {}).map((s) => s.slug), ...(reg?.retired ?? [])]);
 }
 
 export function isDemoSlug(db: DB, slug: string): boolean {

@@ -144,7 +144,11 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   // ------------------------------------------------------------------ session
   app.post('/api/admin/:slug/session', async (c) => {
     const ip = clientIp(c, deps.config);
-    const retry = deps.limiter.consume(`adminlogin:${ip}`, LIMITS.adminLoginIp.limit, LIMITS.adminLoginIp.windowMs);
+    // The demo's credentials are public, so guessing is pointless there; a whole class behind one school network may
+    // open it at once. It gets its own, wider limit.
+    const demo = isDemoSlug(db, c.req.param('slug'));
+    const lim = demo ? LIMITS.demoLoginIp : LIMITS.adminLoginIp;
+    const retry = deps.limiter.consume(`${demo ? 'demologin' : 'adminlogin'}:${ip}`, lim.limit, lim.windowMs);
     if (retry) throw rateLimited(retry);
     const body = await readJson(c, adminLoginSchema);
     const now = deps.now();
