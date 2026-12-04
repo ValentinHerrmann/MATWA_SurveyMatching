@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation';
   import type { AdminSurveyDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api, ApiError } from '$lib/api';
+  import { api, ApiError, uploadImage } from '$lib/api';
   import { downloadText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
@@ -75,7 +75,7 @@
 <div class="space-y-6">
   <form class="space-y-6" onsubmit={save}>
     <div class="grid items-start gap-6 lg:grid-cols-2">
-      <SurveyFields bind:f mode="edit" />
+      <SurveyFields bind:f mode="edit" upload={(file) => uploadImage(survey.slug, file)} />
     </div>
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}

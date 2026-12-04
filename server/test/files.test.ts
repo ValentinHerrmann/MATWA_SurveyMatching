@@ -99,6 +99,33 @@ describe('download access matrix and headers', () => {
     expect((await student.get('/api/files/not-a-uuid')).status).toBe(404);
   });
 
+  it('serves raster images (proven by magic bytes) inline, never SVG or a mere declared image type', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    await openSurvey(admin, slug);
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const WEBP = new TextEncoder().encode('RIFF\x00\x00\x00\x00WEBPVP8 ');
+    const png = await json(await upload(admin, slug, 'bild.png', PNG));
+    const webp = await json(await upload(admin, slug, 'bild', WEBP, { 'content-type': 'application/octet-stream' }));
+    const svg = await json(await upload(admin, slug, 'x.svg', new TextEncoder().encode('<svg onload="alert(1)"/>'), { 'content-type': 'image/svg+xml' }));
+    const fake = await json(await upload(admin, slug, 'fake.png', new TextEncoder().encode('<html>'), { 'content-type': 'image/png' }));
+    const student = studentClient(ctx, slug);
+    await student.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
+    const r = await student.get(`/api/files/${png.uuid}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('image/png');
+    expect(r.headers.get('content-disposition')).toMatch(/^inline;/);
+    expect(r.headers.get('content-security-policy')).toContain('sandbox');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(PNG);
+    expect((await student.get(`/api/files/${png.uuid}?download=1`)).headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect((await student.get(`/api/files/${webp.uuid}`)).headers.get('content-type')).toBe('image/webp');
+    for (const f of [svg, fake]) {
+      const res = await student.get(`/api/files/${f.uuid}`);
+      expect(res.headers.get('content-type')).toBe('application/octet-stream');
+      expect(res.headers.get('content-disposition')).toMatch(/^attachment;/);
+    }
+  });
+
   it('admin can move, rename and delete files', async () => {
     const { admin, slug } = await createSurvey(ctx);
     const st = await json(await admin.get(`/api/admin/${slug}`));

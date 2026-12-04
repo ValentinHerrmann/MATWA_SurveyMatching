@@ -48,13 +48,30 @@ export function sanitizeFilename(raw: string): string {
   return name;
 }
 
-function detectMime(filename: string, head: Buffer, declared: string | undefined): string {
+/** Raster images that are served inline (e.g. embedded in Markdown). Never SVG: it can carry script. */
+export const INLINE_IMAGE_MIMES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/** Bytes needed by `detectImage`. */
+const HEAD_BYTES = 12;
+
+function detectImage(head: Buffer): string | null {
+  if (head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
+  const ascii = head.toString('latin1');
+  if (ascii.startsWith('GIF87a') || ascii.startsWith('GIF89a')) return 'image/gif';
+  if (head.length >= 12 && ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+export function detectMime(filename: string, head: Buffer, declared: string | undefined): string {
   const lower = filename.toLowerCase();
   if (head.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  const image = detectImage(head);
+  if (image) return image;
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'text/markdown';
   const d = (declared ?? '').split(';')[0]!.trim().toLowerCase();
-  // PDF must be proven by magic bytes; never trust a declared application/pdf.
-  if (/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(d) && d !== 'application/pdf') return d;
+  // PDF and inline images must be proven by magic bytes; never trust a declared type for them.
+  if (/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(d) && d !== 'application/pdf' && !INLINE_IMAGE_MIMES.includes(d)) return d;
   return 'application/octet-stream';
 }
 
@@ -127,7 +144,7 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
             cb(new ApiError(400, 'BAD_REQUEST', 'Body longer than Content-Length'));
             return;
           }
-          if (head.length < 8) head = Buffer.concat([head, chunk.subarray(0, 8 - head.length)]);
+          if (head.length < HEAD_BYTES) head = Buffer.concat([head, chunk.subarray(0, HEAD_BYTES - head.length)]);
           cb(null, chunk);
         },
       });
@@ -229,7 +246,8 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     if (!existsSync(path)) throw new ApiError(410, 'GONE', 'File is missing on the server');
 
     const isPdf = f.mime === 'application/pdf';
-    const inline = isPdf && c.req.query('download') !== '1';
+    const isImage = INLINE_IMAGE_MIMES.includes(f.mime);
+    const inline = (isPdf || isImage) && c.req.query('download') !== '1';
     const headers: Record<string, string> = {
       'Content-Length': String(row.size),
       'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', f.filename),
@@ -240,6 +258,9 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       headers['Content-Type'] = 'application/pdf';
       headers['Content-Security-Policy'] = "frame-ancestors 'self'";
       headers['X-Frame-Options'] = 'SAMEORIGIN';
+    } else if (isImage) {
+      headers['Content-Type'] = f.mime;
+      headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
     } else if (f.mime === 'text/markdown') {
       headers['Content-Type'] = 'text/plain; charset=utf-8';
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";

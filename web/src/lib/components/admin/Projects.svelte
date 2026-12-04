@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MAX_CAPACITY, type AdminSurveyDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api } from '$lib/api';
+  import { api, uploadImage } from '$lib/api';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
@@ -9,6 +9,7 @@
   import ExportMenu from '../ExportMenu.svelte';
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
+  import MarkdownTextarea from '../MarkdownTextarea.svelte';
   import Modal from '../Modal.svelte';
 
   let { survey, reload, config }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto } = $props();
@@ -188,8 +189,8 @@
       {#if preview}
         <Markdown source={editing.descriptionMd || '—'} />
       {:else}
-        <textarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} maxlength="20000"></textarea>
-        <p class="hint">{t('field.markdownHint')} {t('projects.filesHint')}</p>
+        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} upload={(file) => uploadImage(survey.slug, file)} />
+        <p class="hint">{t('field.markdownHint')} {t('field.markdownImageHint')} {t('projects.filesHint')}</p>
       {/if}
     </div>
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
