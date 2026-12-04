@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Client, createSurvey, createTestContext, json, openSurvey, type TestCtx } from './helpers';
+import { cleanupExpired, sweepOrphans } from '../src/jobs/maintenance';
+import { sanitizeFilename } from '../src/routes/files';
+
+let ctx: TestCtx;
+beforeEach(() => {
+  ctx = createTestContext({ env: { FILE_MAX_MB: '2', FILE_WARN_MB: '1', SURVEY_MAX_MB: '3', SURVEY_WARN_MB: '1', MAX_FILES_PER_SURVEY: '4' } });
+});
+afterEach(() => ctx.close());
+
+const PDF = new TextEncoder().encode('%PDF-1.4\n%fake pdf\n');
+
+async function upload(admin: Client, slug: string, name: string, data: Uint8Array, headers: Record<string, string> = {}) {
+  return admin.req('PUT', `/api/admin/${slug}/files`, data, { 'x-filename': encodeURIComponent(name), ...headers });
+}
+
+describe('uploads', () => {
+  it('stores PDF (magic checked), markdown and other files with sha256', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const pdf = await json(await upload(admin, slug, 'Anleitung ä.pdf', PDF, { 'content-type': 'application/pdf' }));
+    expect(pdf).toMatchObject({ filename: 'Anleitung ä.pdf', mime: 'application/pdf', kind: 'pdf', visibility: 'both' });
+    const fake = await json(await upload(admin, slug, 'evil.pdf', new TextEncoder().encode('<html>'), { 'content-type': 'application/pdf' }));
+    expect(fake).toMatchObject({ mime: 'application/octet-stream', kind: 'other' });
+    const md = await json(await upload(admin, slug, 'info.md', new TextEncoder().encode('# Hi')));
+    expect(md.kind).toBe('markdown');
+    const row = ctx.deps.db.prepare('SELECT sha256, status FROM files WHERE uuid = ?').get(pdf.uuid) as any;
+    expect(row.status).toBe('ready');
+    expect(row.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(existsSync(join(ctx.deps.filesDir, pdf.uuid))).toBe(true);
+    expect(readdirSync(join(ctx.deps.filesDir, '.tmp'))).toEqual([]);
+  });
+
+  it('enforces size, count and survey quotas, requires Content-Length', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const big = new Uint8Array(2 * 1024 * 1024 + 1);
+    const r = await upload(admin, slug, 'big.bin', big);
+    expect(r.status).toBe(413);
+    const ok = new Uint8Array(1024 * 1024 + 10);
+    expect((await upload(admin, slug, 'a.bin', ok)).status).toBe(201);
+    expect((await upload(admin, slug, 'b.bin', ok)).status).toBe(201);
+    const q = await upload(admin, slug, 'c.bin', ok);
+    expect(q.status).toBe(413);
+    expect((await json(q)).error.code).toBe('QUOTA_EXCEEDED');
+    expect((await upload(admin, slug, 'd.bin', new Uint8Array(10))).status).toBe(201);
+    expect((await upload(admin, slug, 'e.bin', new Uint8Array(10))).status).toBe(201);
+    expect((await upload(admin, slug, 'f.bin', new Uint8Array(10))).status).toBe(413); // 4 files max
+    // lying Content-Length
+    const second = await createSurvey(ctx);
+    const lie = await second.admin.req('PUT', `/api/admin/${second.slug}/files`, new Uint8Array(100), { 'x-filename': 'x', 'content-length': '50' });
+    expect(lie.status).toBe(400);
+    expect((ctx.deps.db.prepare(`SELECT COUNT(*) AS n FROM files WHERE status = 'uploading'`).get() as any).n).toBe(0);
+  });
+
+  it('sanitises filenames', () => {
+    expect(sanitizeFilename('..%2F..%2Fetc%2Fpasswd')).toBe('.._.._etc_passwd');
+    expect(sanitizeFilename('a\r\nb.txt')).toBe('ab.txt');
+    expect(sanitizeFilename('')).toBe('file');
+    expect(sanitizeFilename('x'.repeat(300) + '.pdf')).toHaveLength(255);
+  });
+});
+
+describe('download access matrix and headers', () => {
+  it('serves by visibility and session; PDFs inline, others as sandboxed attachments', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    await openSurvey(admin, slug);
+    const surveyFile = await json(await upload(admin, slug, 'info.pdf', PDF, { 'x-visibility': 'survey_page' }));
+    const resultsFile = await json(await upload(admin, slug, 'page.html', new TextEncoder().encode('<script>alert(1)</script>'), { 'x-visibility': 'results' }));
+    const anon = new Client(ctx);
+    expect((await anon.get(`/api/files/${surveyFile.uuid}`)).status).toBe(404);
+    const student = new Client(ctx);
+    await student.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
+    const pdfRes = await student.get(`/api/files/${surveyFile.uuid}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers.get('content-type')).toBe('application/pdf');
+    expect(pdfRes.headers.get('content-disposition')).toMatch(/^inline;/);
+    expect(pdfRes.headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+    expect((await student.get(`/api/files/${surveyFile.uuid}?download=1`)).headers.get('content-disposition')).toMatch(/^attachment;/);
+    // results file not visible before publishing
+    expect((await student.get(`/api/files/${resultsFile.uuid}`)).status).toBe(404);
+    const adminRes = await admin.get(`/api/files/${resultsFile.uuid}`);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(adminRes.headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect(adminRes.headers.get('content-security-policy')).toContain('sandbox');
+    // missing on disk -> 410
+    const { rmSync } = await import('node:fs');
+    rmSync(join(ctx.deps.filesDir, surveyFile.uuid));
+    expect((await student.get(`/api/files/${surveyFile.uuid}`)).status).toBe(410);
+    expect((await student.get('/api/files/not-a-uuid')).status).toBe(404);
+  });
+
+  it('admin can move, rename and delete files', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const st = await json(await admin.get(`/api/admin/${slug}`));
+    const f = await json(await upload(admin, slug, 'x.md', new TextEncoder().encode('x')));
+    const moved = await json(await admin.patch(`/api/admin/${slug}/files/${f.uuid}`, { projectId: st.projects[0].id, filename: 'y.md', visibility: 'results' }));
+    expect(moved).toMatchObject({ projectId: st.projects[0].id, filename: 'y.md', visibility: 'results' });
+    expect((await admin.del(`/api/admin/${slug}/files/${f.uuid}`)).status).toBe(204);
+    expect(existsSync(join(ctx.deps.filesDir, f.uuid))).toBe(false);
+  });
+});
+
+describe('maintenance jobs', () => {
+  it('deletes expired surveys with files and sessions', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const f = await json(await upload(admin, slug, 'x.md', new TextEncoder().encode('x')));
+    const st = await json(await admin.get(`/api/admin/${slug}`));
+    ctx.clock.t = st.expiresAt + 1;
+    expect((await admin.get(`/api/admin/${slug}`)).status).toBe(404);
+    expect(cleanupExpired(ctx.deps)).toBe(1);
+    expect(existsSync(join(ctx.deps.filesDir, f.uuid))).toBe(false);
+    expect((ctx.deps.db.prepare('SELECT COUNT(*) AS n FROM admin_sessions').get() as any).n).toBe(0);
+  });
+
+  it('sweeps orphaned files, temp files and stuck uploads older than 1h', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const keep = await json(await upload(admin, slug, 'keep.md', new TextEncoder().encode('x')));
+    const orphan = randomUUID();
+    const orphanPath = join(ctx.deps.filesDir, orphan);
+    writeFileSync(orphanPath, 'x');
+    const tmp = join(ctx.deps.filesDir, '.tmp', randomUUID());
+    writeFileSync(tmp, 'x');
+    const old = (ctx.clock.t - 2 * 3_600_000) / 1000;
+    utimesSync(orphanPath, old, old);
+    utimesSync(tmp, old, old);
+    ctx.deps.db
+      .prepare(
+        `INSERT INTO files (uuid, survey_id, project_id, visibility, filename, mime, size, sha256, status, created_at)
+         VALUES (?, (SELECT id FROM surveys LIMIT 1), NULL, 'both', 'stuck', 'x', 1, NULL, 'uploading', ?)`,
+      )
+      .run(randomUUID(), ctx.clock.t - 2 * 3_600_000);
+    // files on disk are judged by real mtime; move our clock to real time for the sweep
+    ctx.clock.t = Date.now();
+    const res = sweepOrphans(ctx.deps);
+    expect(res).toEqual({ files: 1, tmp: 1, rows: 1 });
+    expect(existsSync(join(ctx.deps.filesDir, keep.uuid))).toBe(true);
+    expect(existsSync(orphanPath)).toBe(false);
+  });
+});

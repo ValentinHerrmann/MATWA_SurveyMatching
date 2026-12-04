@@ -1,0 +1,31 @@
+{
+  "name": "@matwa/server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "test:matws": "MATWS_LIVE=1 vitest run test/matws.live.test.ts",
+    "db:fixture": "tsx scripts/make-fixture.ts",
+    "start": "node dist/index.js",
+    "migrations:lock": "tsx scripts/migrations-lock.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "1.19.19",
+    "@matwa/shared": "workspace:*",
+    "better-sqlite3": "12.11.1",
+    "hono": "4.13.23",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.13",
+    "@types/node": "22.20.7",
+    "esbuild": "0.25.12",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

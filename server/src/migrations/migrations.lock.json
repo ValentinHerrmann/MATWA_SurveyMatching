@@ -1,0 +1,11 @@
+{
+  "migrations": {
+    "1": "63c00bb461b29588864afd5ec38520f6c68d3b11ed8d4ffa12fe8d10c68e6fca"
+  },
+  "fixtures": {
+    "v1.expect.json": "ce1db5c79f17e7e13b6584c20c88bf439a89ffa7d7fc757514e6cbd1634c5399",
+    "v1.sql": "8c4d3e19d083077252422b4b15f2c897f6eca669927c4d8a260bd666b0c2a2b3"
+  },
+  "head": 1,
+  "schemaSha": "991a828ce6c29d0e363e645f19a10fa1de5be4eb8c4a325a6cc9f473a450a141"
+}

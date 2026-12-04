@@ -1,0 +1,34 @@
+# Production deployment: Cloudflare -> Caddy (on the host) -> this container on 127.0.0.1.
+# Usage: cp .env.example .env && edit; mkdir -p data && sudo chown 1000:1000 data; docker compose up -d --build
+services:
+  app:
+    # Pin the version you deploy; bump APP_VERSION deliberately when upgrading (never use :latest).
+    image: matwa-survey:${APP_VERSION:-1.0.0}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+    init: true
+    restart: unless-stopped
+    # Graceful shutdown: finish requests, checkpoint the WAL, close the database.
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      PORT: "3000"
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

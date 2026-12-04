@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Released migrations are immutable
+        run: scripts/check-migrations-immutable.sh "origin/${{ github.base_ref || 'main' }}"
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Install Chromium for Playwright
+        run: pnpm --filter ./e2e exec playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: e2e/screenshots
+          if-no-files-found: ignore
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg APP_VERSION=ci -t matwa-survey:ci .
+      - name: Smoke test (migrate, health, graceful stop)
+        run: |
+          mkdir -p data && sudo chown 1000:1000 data
+          docker run -d --name app -p 127.0.0.1:3000:3000 -v "$PWD/data:/data" \
+            -e PUBLIC_ORIGIN=http://localhost:3000 -e CREATION_KEY=ci-creation-key-123 -e COOKIE_SECURE=false \
+            matwa-survey:ci
+          for i in $(seq 1 30); do curl -fs localhost:3000/api/health && break; sleep 1; done
+          curl -fs localhost:3000/api/health
+          curl -fs localhost:3000/ | grep -q '<html'
+          test "$(docker inspect -f '{{.Config.User}}' app)" = "node"
+          docker stop -t 30 app
+          docker logs app | grep -q shutdown.done
+          test ! -s data/app.db-wal
+          docker image ls matwa-survey:ci
