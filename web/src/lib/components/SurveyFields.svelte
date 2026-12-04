@@ -5,6 +5,7 @@
   import { maxExpiryDate, randomCode, type SurveyForm } from '$lib/surveyForm';
   import Markdown from './Markdown.svelte';
   import InfoTip from './InfoTip.svelte';
+  import MarkdownTextarea from './MarkdownTextarea.svelte';
 
   /** The basics / rules / access sections, shared by "New survey" (mode create) and Settings (mode edit). */
   let {
@@ -13,8 +14,19 @@
     projectCount = 0,
     invalid = () => false,
     afterBasics,
-  }: { f: SurveyForm; mode: 'create' | 'edit'; projectCount?: number; invalid?: (field: string) => boolean; afterBasics?: Snippet } =
-    $props();
+    upload,
+    busy = $bindable(),
+  }: {
+    f: SurveyForm;
+    mode: 'create' | 'edit';
+    projectCount?: number;
+    invalid?: (field: string) => boolean;
+    afterBasics?: Snippet;
+    /** Uploads a pasted/dropped image and returns its URL; enables images in the description. */
+    upload?: (file: File) => Promise<string>;
+    /** True while images are uploading; the caller must not save meanwhile. */
+    busy?: boolean;
+  } = $props();
 
   let preview = $state(false);
   const tzList = timezones();
@@ -31,12 +43,12 @@
       <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="sf-desc">{t('field.description')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
       <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
     </div>
-    {#if preview}
-      <Markdown source={f.descriptionMd || '—'} />
-    {:else}
-      <textarea id="sf-desc" class="input min-h-32 font-mono" bind:value={f.descriptionMd} maxlength="20000"></textarea>
-      <p class="hint">{t('field.markdownHint')}</p>
-    {/if}
+    {#if preview}<Markdown source={f.descriptionMd || '—'} />{/if}
+    <!-- Stays mounted during preview so running uploads still land in the text. -->
+    <div class:hidden={preview}>
+      <MarkdownTextarea id="sf-desc" class="input min-h-32 font-mono" bind:value={f.descriptionMd} bind:busy {upload} />
+      <p class="hint">{t('field.markdownHint')}{#if upload}{' '}{t('field.markdownImageHint')}{/if}</p>
+    </div>
   </div>
 </section>
 

@@ -41,6 +41,15 @@ interface Rewritten {
   key: Buffer;
 }
 
+/** Points `/api/files/<uuid>` links (images embedded in Markdown) at the files' new uuids. */
+export function rewriteFileLinks(md: string, renamed: ReadonlyMap<string, string>): string {
+  if (!renamed.size) return md;
+  return md.replace(/\/api\/files\/([0-9a-f-]{36})/gi, (m, uuid: string) => {
+    const to = renamed.get(uuid.toLowerCase());
+    return to ? `/api/files/${to}` : m;
+  });
+}
+
 function stale(): ApiError {
   return new ApiError(409, 'STALE_REVISION', 'The survey was changed meanwhile; reload');
 }
@@ -57,12 +66,6 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
   const secrets = readSecrets(start, old.ka);
   const adminToken = randomToken();
   const pin = randomPin();
-  const fresh = newSurveyCrypto(
-    { ...content, accessCode: secrets.accessCode, resultsMode: start.results_mode, resultsCode: secrets.resultsCode },
-    adminToken,
-  );
-  const keys = fresh.keys;
-
   // 1. Files: re-encrypt each one with a new key under a new name. The old files stay valid until the database switches
   //    over; if anything fails (or the server stops) before that, the new files are orphans the hourly sweep removes.
   const files = listFileRows(db, start.id).map((r) => openFileRow(r, { tier: 'admin', ka: old.ka })!);
@@ -95,6 +98,17 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
     throw new ApiError(500, 'INTERNAL', 'Re-encrypting the files failed; nothing was changed');
   }
 
+  // Embedded images (`/api/files/<uuid>` in Markdown) must follow their file to its new name.
+  const renamed = new Map(rewritten.filter(moved).map((f) => [f.old.row.uuid, f.uuid] as const));
+  const relink = (md: string) => rewriteFileLinks(md, renamed);
+  content.descriptionMd = relink(content.descriptionMd);
+
+  const fresh = newSurveyCrypto(
+    { ...content, accessCode: secrets.accessCode, resultsMode: start.results_mode, resultsCode: secrets.resultsCode },
+    adminToken,
+  );
+  const keys = fresh.keys;
+
   // 2. Everything else, in one transaction, from the current rows (submissions may have arrived meanwhile).
   let epoch: number;
   try {
@@ -106,7 +120,7 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
 
       for (const p of listProjectMeta(db, s.id)) {
         const d = decryptProject(p, old.ks);
-        db.prepare('UPDATE projects SET content_enc = ? WHERE id = ?').run(sealProject(keys.ks, d.title, d.description_md), p.id);
+        db.prepare('UPDATE projects SET content_enc = ? WHERE id = ?').run(sealProject(keys.ks, d.title, relink(d.description_md)), p.id);
       }
       for (const sub of listSubmissions(db, s.id, submissionOpener(s, old.ka))) {
         db.prepare('UPDATE submissions SET name_tag = ?, data_enc = ? WHERE id = ?').run(
@@ -128,18 +142,16 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
         );
       }
 
-      const renamed = new Map<string, string>();
       for (const f of rewritten) {
         const w = wrapFileKey(f.key, keys, f.old.row.visibility);
         db.prepare('UPDATE files SET uuid = ?, meta_enc = ?, key_admin = ?, key_survey = ?, key_results = ? WHERE id = ?').run(
           f.uuid,
-          sealFileMeta(f.key, f.old.filename, f.old.mime),
+          sealFileMeta(f.key, f.old.filename, f.old.mime, f.old.sniffed),
           w.key_admin,
           w.key_survey,
           w.key_results,
           f.old.row.id,
         );
-        if (moved(f)) renamed.set(f.old.row.uuid, f.uuid);
       }
 
       let snapshotEnc: string | null = null;
@@ -148,8 +160,9 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
         const mapFile = <T extends { uuid: string }>(x: T): T => ({ ...x, uuid: renamed.get(x.uuid) ?? x.uuid });
         const next: PublishedSnapshot = {
           ...snap,
+          descriptionMd: relink(snap.descriptionMd),
           files: snap.files.map(mapFile),
-          projects: snap.projects.map((p) => ({ ...p, files: p.files.map(mapFile) })),
+          projects: snap.projects.map((p) => ({ ...p, descriptionMd: relink(p.descriptionMd), files: p.files.map(mapFile) })),
         };
         snapshotEnc = sealSnapshot(keys.kr, next);
       }

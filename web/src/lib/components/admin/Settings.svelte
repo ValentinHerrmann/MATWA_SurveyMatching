@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation';
   import type { AdminSurveyDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api, ApiError } from '$lib/api';
+  import { api, ApiError, uploadImage } from '$lib/api';
   import { downloadText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
@@ -16,6 +16,8 @@
 
   // Local editable copy of the loaded survey; re-initialised after saving or resetting.
   let f = $state(untrack(() => surveyFormFrom(survey)));
+  // Images still uploading into the description: saving now would store their placeholders.
+  let uploading = $state(false);
   let saved = $state(false);
   let rotated = $state<{ adminToken: string; pin: string } | null>(null);
   let rekeyed = $state(false);
@@ -27,6 +29,7 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    if (uploading) return;
     saved = false;
     let payload: ReturnType<typeof surveyPayload>;
     try {
@@ -76,12 +79,12 @@
 
 <div class="max-w-3xl space-y-10">
   <form class="space-y-10" onsubmit={save}>
-    <SurveyFields bind:f mode="edit" />
+    <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={(file) => uploadImage(survey.slug, file)} />
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
-      <button class="btn-primary" disabled={act.busy || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
+      <button class="btn-primary" disabled={act.busy || uploading || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
   </form>
 

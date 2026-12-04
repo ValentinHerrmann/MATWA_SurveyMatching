@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Client, createSurvey, createTestContext, json, openSurvey, studentClient, type TestCtx } from './helpers';
 import { cleanupExpired, sweepOrphans } from '../src/jobs/maintenance';
-import { sanitizeFilename } from '../src/routes/files';
+import { sanitizeFilename, servesAsImage } from '../src/routes/files';
+import { rewriteFileLinks } from '../src/rekey';
 
 let ctx: TestCtx;
 beforeEach(() => {
@@ -97,6 +98,59 @@ describe('download access matrix and headers', () => {
     rmSync(join(ctx.deps.filesDir, surveyFile.uuid));
     expect((await student.get(`/api/files/${surveyFile.uuid}`)).status).toBe(410);
     expect((await student.get('/api/files/not-a-uuid')).status).toBe(404);
+  });
+
+  it('serves raster images (proven by magic bytes) inline, never SVG or a mere declared image type', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    await openSurvey(admin, slug);
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const WEBP = new TextEncoder().encode('RIFF\x00\x00\x00\x00WEBPVP8 ');
+    const png = await json(await upload(admin, slug, 'bild.png', PNG));
+    const webp = await json(await upload(admin, slug, 'bild', WEBP, { 'content-type': 'application/octet-stream' }));
+    const svg = await json(await upload(admin, slug, 'x.svg', new TextEncoder().encode('<svg onload="alert(1)"/>'), { 'content-type': 'image/svg+xml' }));
+    const fake = await json(await upload(admin, slug, 'fake.png', new TextEncoder().encode('<html>'), { 'content-type': 'image/png' }));
+    const student = studentClient(ctx, slug);
+    await student.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
+    const r = await student.get(`/api/files/${png.uuid}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('image/png');
+    expect(r.headers.get('content-disposition')).toMatch(/^inline;/);
+    expect(r.headers.get('content-security-policy')).toContain('sandbox');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(r.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(PNG);
+    expect((await student.get(`/api/files/${png.uuid}?download=1`)).headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect((await student.get(`/api/files/${webp.uuid}`)).headers.get('content-type')).toBe('image/webp');
+    for (const f of [svg, fake]) {
+      const res = await student.get(`/api/files/${f.uuid}`);
+      expect(res.headers.get('content-type')).toBe('application/octet-stream');
+      expect(res.headers.get('content-disposition')).toMatch(/^attachment;/);
+    }
+  });
+
+  it('only serves images inline whose type was proven at upload (not legacy declared types)', () => {
+    expect(servesAsImage({ mime: 'image/png', sniffed: true })).toBe(true);
+    expect(servesAsImage({ mime: 'image/png', sniffed: false })).toBe(false);
+    expect(servesAsImage({ mime: 'image/svg+xml', sniffed: true })).toBe(false);
+  });
+
+  it('keeps embedded image links working when the survey is re-keyed', async () => {
+    const { admin, slug } = await createSurvey(ctx);
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const img = await json(await upload(admin, slug, 'bild.png', PNG));
+    const before = await json(await admin.get(`/api/admin/${slug}`));
+    const md = `Intro\n![Bild](/api/files/${img.uuid})`;
+    expect((await admin.patch(`/api/admin/${slug}`, { rev: before.rev, descriptionMd: md })).status).toBeLessThan(300);
+    const pid = before.projects[0].id;
+    expect((await admin.patch(`/api/admin/${slug}/projects/${pid}`, { descriptionMd: md })).status).toBeLessThan(300);
+    expect((await admin.post(`/api/admin/${slug}/rekey`)).status).toBe(200);
+    const after = await json(await admin.get(`/api/admin/${slug}`));
+    const moved = after.files[0].uuid;
+    expect(moved).not.toBe(img.uuid);
+    expect(after.descriptionMd).toBe(`Intro\n![Bild](/api/files/${moved})`);
+    expect(after.projects[0].descriptionMd).toBe(`Intro\n![Bild](/api/files/${moved})`);
+    expect((await admin.get(`/api/files/${moved}`)).headers.get('content-type')).toBe('image/png');
+    expect(rewriteFileLinks('x /api/files/AAAAAAAA-0000-0000-0000-000000000000', new Map())).toBe('x /api/files/AAAAAAAA-0000-0000-0000-000000000000');
   });
 
   it('admin can move, rename and delete files', async () => {

@@ -26,4 +26,10 @@ describe('renderMarkdown', () => {
   it('handles empty input', () => {
     expect(renderMarkdown('')).toBe('');
   });
+
+  it('keeps uploaded image links (same-origin /api/files) as images', () => {
+    const html = renderMarkdown('![Plan](/api/files/123e4567-e89b-42d3-a456-426614174000)');
+    expect(html).toContain('<img src="/api/files/123e4567-e89b-42d3-a456-426614174000" alt="Plan"');
+    expect(html).toContain('referrerpolicy="no-referrer"');
+  });
 });

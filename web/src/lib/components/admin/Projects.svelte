@@ -1,7 +1,8 @@
 <script lang="ts">
   import { MAX_CAPACITY, type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api, ApiError, uploadFile } from '$lib/api';
+  import { api, ApiError, uploadFile, uploadImage } from '$lib/api';
+  import { uuidFromUrl } from '$lib/markdownImages';
   import { t, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
@@ -9,6 +10,7 @@
   import ExportMenu from '../ExportMenu.svelte';
   import ImportDialog from '../ImportDialog.svelte';
   import Markdown from '../Markdown.svelte';
+  import MarkdownTextarea from '../MarkdownTextarea.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -28,13 +30,52 @@
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; title: string; descriptionMd: string; capacity: number }>({ id: null, title: '', descriptionMd: '', capacity: 1 });
   let preview = $state(false);
+  let uploading = $state(false);
+  // Images uploaded while the editor is open; those the saved text does not use are deleted on close.
+  let sessionUploads: Promise<string | null>[] = [];
+  let savedMd: string | null = null;
+  let originalMd = '';
+
+  function editorUpload(file: File): Promise<string> {
+    const p = uploadImage(survey.slug, file, editing.id);
+    sessionUploads.push(p.catch(() => null));
+    return p;
+  }
+
+  /** Removes images of a cancelled edit (or ones deleted from the text again), so they do not use up the file quota. */
+  async function dropUnusedUploads() {
+    const list = sessionUploads;
+    const keep = (savedMd ?? '') + '\n' + originalMd;
+    sessionUploads = [];
+    savedMd = null;
+    const urls = await Promise.all(list);
+    let removed = false;
+    for (const url of urls) {
+      const uuid = url ? uuidFromUrl(url) : null;
+      if (!uuid || keep.includes(url!)) continue;
+      await api.del(`/api/admin/${survey.slug}/files/${uuid}`).catch(() => {});
+      removed = true;
+    }
+    if (removed) await reload();
+  }
+
+  let wasOpen = false;
+  $effect(() => {
+    if (editOpen) wasOpen = true;
+    else if (wasOpen) {
+      wasOpen = false;
+      void dropUnusedUploads();
+    }
+  });
 
   function openNew() {
+    originalMd = '';
     editing = { id: null, title: '', descriptionMd: '', capacity: 1 };
     preview = false;
     editOpen = true;
   }
   function openEdit(p: ProjectDto) {
+    originalMd = p.descriptionMd;
     editing = { id: p.id, title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity };
     preview = false;
     editOpen = true;
@@ -45,6 +86,7 @@
 
   /** Saves the option; `keepOpen` turns a new option into an edited one, so attachments can be added right away. */
   async function save(keepOpen = false) {
+    if (uploading) return;
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
     let createdId: number | null = null;
     const ok = await run(async () => {
@@ -52,6 +94,7 @@
       else await api.patch(`/api/admin/${survey.slug}/projects/${editing.id}`, body);
     });
     if (!ok) return;
+    savedMd = body.descriptionMd;
     if (keepOpen && createdId !== null) {
       editing.id = createdId;
       attachInput?.click();
@@ -74,7 +117,7 @@
 
   // Attachments of the option in the edit dialog.
   let attachInput: HTMLInputElement | undefined = $state();
-  let uploading = $state<string | null>(null);
+  let attachProgress = $state<string | null>(null);
   const attach = new Action();
   const editFiles = $derived<FileDto[]>(editing.id === null ? [] : survey.files.filter((f) => f.projectId === editing.id));
   async function addAttachments(e: Event) {
@@ -86,11 +129,11 @@
       try {
         for (const [i, f] of files.entries()) {
           if (f.size > config.limits.fileMaxBytes) throw new Error(`${f.name}: ${t('files.tooLarge', { size: formatBytes(config.limits.fileMaxBytes) })}`);
-          uploading = t('import.uploading', { done: i, total: files.length });
+          attachProgress = t('import.uploading', { done: i, total: files.length });
           await uploadFile(survey.slug, f, { visibility: 'both', projectId: pid }, () => {});
         }
       } finally {
-        uploading = null;
+        attachProgress = null;
         input.value = '';
         await reload();
       }
@@ -263,12 +306,12 @@
         <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="pd">{t('field.projectDescription')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
         <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
       </div>
-      {#if preview}
-        <Markdown source={editing.descriptionMd || '—'} />
-      {:else}
-        <textarea id="pd" class="input min-h-32 font-mono" bind:value={editing.descriptionMd} maxlength="20000"></textarea>
-        <p class="hint">{t('field.markdownHint')}</p>
-      {/if}
+      {#if preview}<Markdown source={editing.descriptionMd || '—'} />{/if}
+      <!-- Stays mounted during preview so running uploads still land in the text. -->
+      <div class:hidden={preview}>
+        <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} bind:busy={uploading} upload={editorUpload} />
+        <p class="hint">{t('field.markdownHint')} {t('field.markdownImageHint')}</p>
+      </div>
     </div>
     <div>
       <span class="label">{t('options.attachments')}</span>
@@ -286,7 +329,7 @@
           </ul>
         {/if}
         <button type="button" class="btn-secondary btn-sm" disabled={attach.busy} onclick={() => attachInput?.click()}>+ {t('options.addAttachment')}</button>
-        {#if uploading}<span class="ml-2 text-sm" role="status">{uploading}</span>{/if}
+        {#if attachProgress}<span class="ml-2 text-sm" role="status">{attachProgress}</span>{/if}
         <p class="hint">{t('options.attachHint')}</p>
       {/if}
       <input bind:this={attachInput} type="file" multiple class="hidden" onchange={addAttachments} aria-label={t('options.addAttachment')} />
@@ -297,9 +340,9 @@
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{editing.id === null ? t('common.cancel') : t('common.close')}</button>
     {#if editing.id === null}
-      <button class="btn-secondary" disabled={act.busy || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
+      <button class="btn-secondary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
     {/if}
-    <button class="btn-primary" disabled={act.busy || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>
+    <button class="btn-primary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>
   {/snippet}
 </Modal>
 
