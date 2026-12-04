@@ -13,6 +13,10 @@ export function renderMarkdown(source: string): string {
       if (node.tagName === 'A') {
         node.setAttribute('target', '_blank');
         node.setAttribute('rel', 'noopener noreferrer nofollow');
+      } else if (node.tagName === 'IMG') {
+        // External https images are allowed by the CSP (img-src); never leak the page URL to their host.
+        node.setAttribute('referrerpolicy', 'no-referrer');
+        node.setAttribute('loading', 'lazy');
       }
     });
     hooked = true;

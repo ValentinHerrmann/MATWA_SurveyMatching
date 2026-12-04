@@ -123,7 +123,7 @@ export function appCsp(config: Config, scriptHashes: string[]): string {
     `script-src 'self' ${hashes} https://challenges.cloudflare.com`.replace(/\s+/g, ' '),
     `connect-src 'self' ${matws}`,
     "frame-src 'self' https://challenges.cloudflare.com",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "object-src 'none'",
