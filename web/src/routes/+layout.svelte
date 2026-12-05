@@ -15,14 +15,14 @@
 
 <div class="flex min-h-screen flex-col">
   <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 dark:border-t-brand-500 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
-    <div class="flex w-full items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-      <a href="/" class="flex items-center gap-3 text-neutral-900 dark:text-white">
-        <img src="/favicon.svg" alt="" class="h-7 w-7" />
-        <span class="font-serif text-lg font-semibold">{t('app.name')}</span>
+    <div class="flex w-full items-center justify-between gap-2 px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+      <a href="/" class="flex min-w-0 items-center gap-2 text-neutral-900 sm:gap-3 dark:text-white">
+        <img src="/favicon.svg" alt="" class="h-7 w-7 shrink-0" />
+        <span class="truncate font-serif text-lg font-semibold">{t('app.name')}</span>
       </a>
-      <div class="flex items-center gap-4">
+      <div class="flex shrink-0 items-center gap-1 sm:gap-4">
       <button
-        class="rounded p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+        class="flex h-10 w-10 items-center justify-center rounded sm:h-auto sm:w-auto sm:p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
         onclick={toggleTheme}
         aria-label={theme.dark ? t('app.toLight') : t('app.toDark')}
         title={theme.dark ? t('app.toLight') : t('app.toDark')}
@@ -37,7 +37,7 @@
         {#each ['de', 'en'] as const as l, i (l)}
           {#if i > 0}<span class="px-1 text-neutral-300 dark:text-neutral-600" aria-hidden="true">|</span>{/if}
           <button
-            class="px-1 py-0.5 font-medium {i18n.locale === l
+            class="min-h-10 px-2 py-0.5 font-medium sm:min-h-0 sm:px-1 {i18n.locale === l
               ? 'text-brand-700 underline decoration-2 underline-offset-4 dark:text-brand-300'
               : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}"
             aria-pressed={i18n.locale === l}
@@ -48,15 +48,15 @@
       </div>
     </div>
   </header>
-  <main class="w-full flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+  <main class="w-full min-w-0 flex-1 px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
     {#if ready}
       {@render children()}
     {/if}
   </main>
   <footer class="no-print border-t border-neutral-200 bg-white text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-    <div class="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 lg:px-8">
+    <div class="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
       <span>{t('app.footer')}</span>
-      <nav class="flex flex-wrap gap-x-4 gap-y-1" aria-label={t('legal.imprint')}>
+      <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/datenschutz">{t('legal.privacy')}</a>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">MATWA</a>

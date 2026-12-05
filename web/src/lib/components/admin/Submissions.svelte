@@ -164,14 +164,14 @@
 <div class="space-y-4">
   <div class="flex flex-wrap items-center gap-2">
     <input class="input w-full sm:max-w-64" type="search" placeholder={t('subs.filter')} bind:value={query} aria-label={t('subs.filter')} oninput={() => (limit = PAGE)} />
-    <select class="input w-auto" bind:value={filter} aria-label={t('subs.filterLabel')}>
+    <select class="input w-auto max-sm:flex-1" bind:value={filter} aria-label={t('subs.filterLabel')}>
       <option value="all">{t('subs.filter.all')}</option>
       <option value="unlocked">{t('subs.filter.unlocked')}</option>
       <option value="admin">{t('subs.filter.admin')}</option>
       <option value="comment">{t('subs.filter.comment')}</option>
     </select>
     <span class="text-sm text-neutral-500 tabular-nums">{filtered.length === subs.length ? t('admin.submissionsCount', { n: subs.length }) : t('subs.showing', { shown: filtered.length, total: subs.length })}</span>
-    <div class="ml-auto flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto">
       {#if !ro}<button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>{/if}
       <ExportMenu items={exportItems} />
       {#if !ro}<button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>{/if}
@@ -192,7 +192,7 @@
   {/if}
   {#if act.error && !editOpen}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <div class="sheet overflow-x-auto">
+  <div class="sheet scroll-x">
     <table class="w-full text-left text-sm">
       <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
         <tr>

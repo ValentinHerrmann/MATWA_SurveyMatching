@@ -162,17 +162,17 @@
 {:else if !survey}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
-  <div class="mx-auto max-w-6xl space-y-6">
+  <div class="mx-auto max-w-6xl space-y-5 sm:space-y-6">
     {#if survey.demo}<DemoBanner view="admin" studentHref={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} accessCode={survey.accessCode} />{/if}
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <div class="min-w-0">
-        <h1 class="text-3xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
+        <h1 class="text-2xl font-semibold break-words text-neutral-900 sm:text-3xl dark:text-white">{survey.title}</h1>
         <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
           <StateBadge state={survey.effectiveState} />
           <span>{t('student.deadline')}: {survey.closesAt ? formatDate(survey.closesAt, i18n.locale, survey.timezone) : t('overview.noDeadline')}</span>
         </p>
       </div>
-      <nav class="no-print flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" aria-label={t('admin.more')}>
+      <nav class="no-print flex flex-wrap items-center gap-x-5 gap-y-2 text-sm max-sm:w-full max-sm:border-t max-sm:border-neutral-200 max-sm:pt-2 max-sm:dark:border-neutral-800" aria-label={t('admin.more')}>
         {#each ['files', 'settings'] as const as s (s)}
           <a
             href="?tab={s}"
@@ -184,7 +184,7 @@
             }}>{t(`admin.tab.${s}`)}{#if s === 'files' && survey.counts.files}&nbsp;({survey.counts.files}){/if}</a
           >
         {/each}
-        <button class="link no-underline !text-neutral-600 dark:!text-neutral-400" onclick={logout}>{t('admin.logout')}</button>
+        <button class="link no-underline !text-neutral-600 max-sm:ml-auto dark:!text-neutral-400" onclick={logout}>{t('admin.logout')}</button>
       </nav>
     </header>
 

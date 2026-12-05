@@ -29,8 +29,8 @@
 <div class="rounded-md border border-neutral-200 dark:border-neutral-800">
   <div class="flex flex-wrap items-center gap-2 px-3 py-2">
     <span class="w-10 shrink-0 rounded-sm border border-neutral-300 py-px text-center font-mono text-[10px] font-semibold text-neutral-600 dark:border-neutral-700 dark:text-neutral-400" aria-hidden="true">{kindLabel}</span>
-    <span class="min-w-0 flex-1 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
-    <span class="text-xs text-neutral-500">{formatBytes(file.size)}</span>
+    <span class="min-w-0 flex-1 basis-32 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
+    <span class="shrink-0 text-xs text-neutral-500">{formatBytes(file.size)}</span>
     {#if file.missing}
       <span class="badge text-red-700 dark:text-red-400">{t('files.missing')}</span>
     {:else if file.kind === 'other'}

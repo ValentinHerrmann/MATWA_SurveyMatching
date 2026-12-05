@@ -131,11 +131,11 @@
       </section>
     {/if}
 
-    <section class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <section class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 [&>*]:min-w-0">
       {#each results.projects as p (p.projectId)}
         <article class="card space-y-3 {q && p.students.some(hit) ? 'ring-2 ring-brand-600' : ''}">
           <div class="flex items-start justify-between gap-2">
-            <h2 class="font-semibold">{p.title}</h2>
+            <h2 class="min-w-0 font-semibold">{p.title}</h2>
             <span class="badge shrink-0 bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">{p.students.length}/{p.capacity}</span>
           </div>
           {#if p.students.length}

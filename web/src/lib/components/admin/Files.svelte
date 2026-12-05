@@ -120,7 +120,7 @@
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
     {#each queue as q, i (i)}
       <div class="text-sm">
-        <div class="flex justify-between"><span class="truncate">{q.name}</span><span>{formatBytes(q.size)}</span></div>
+        <div class="flex justify-between gap-2"><span class="min-w-0 truncate">{q.name}</span><span class="shrink-0">{formatBytes(q.size)}</span></div>
         {#if q.error}<p class="text-red-600 dark:text-red-400">{q.error}</p>{:else}<progress class="w-full" max="1" value={q.progress}></progress>{/if}
       </div>
     {/each}
@@ -131,9 +131,10 @@
   {#if survey.files.length === 0}
     <p class="text-neutral-500">{t('files.empty')}</p>
   {:else}
-    <div class="sheet overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
+    <!-- Phones: each file is a stacked block (name | size, then the two settings and actions full width). -->
+    <div class="sheet scroll-x">
+      <table class="w-full text-left text-sm max-sm:block">
+        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 max-sm:hidden dark:border-neutral-800 dark:bg-neutral-900/60">
           <tr>
             <th class="px-3 py-2.5 font-medium">{t('files.name')}</th>
             <th class="px-3 py-2.5 text-right font-medium">{t('files.size')}</th>
@@ -143,13 +144,13 @@
           </tr>
         </thead>
         {#each groups as g (g.pid)}
-          <tbody>
-            <tr class="bg-neutral-50/60 dark:bg-neutral-900/40">
-              <th colspan="5" class="px-3 pt-3 pb-1 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{g.pid === null ? t('files.wholeSurvey') : projectTitle.get(g.pid)}</th>
+          <tbody class="max-sm:block">
+            <tr class="bg-neutral-50/60 max-sm:block dark:bg-neutral-900/40">
+              <th colspan="5" class="px-3 pt-3 pb-1 text-xs break-anywhere max-sm:block font-semibold text-neutral-600 dark:text-neutral-300">{g.pid === null ? t('files.wholeSurvey') : projectTitle.get(g.pid)}</th>
             </tr>
             {#each g.files as f (f.uuid)}
-              <tr class="border-b border-neutral-100 dark:border-neutral-800">
-                <td class="max-w-xs px-3 py-1.5">
+              <tr class="border-b border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-2 max-sm:gap-y-1.5 max-sm:px-3 max-sm:py-2.5 dark:border-neutral-800">
+                <td class="max-w-xs px-3 py-1.5 max-sm:max-w-none max-sm:min-w-0 max-sm:p-0">
                   <button
                     class="flex max-w-full items-center gap-1 text-left text-brand-800 hover:underline dark:text-brand-200"
                     aria-expanded={openPreview === f.uuid}
@@ -159,29 +160,29 @@
                     <span aria-hidden="true" class="text-[10px]">{openPreview === f.uuid ? '▾' : '▸'}</span><span class="truncate">{f.filename}</span>
                   </button>
                 </td>
-                <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-500 tabular-nums">{formatBytes(f.size)}</td>
-                <td class="px-3 py-1.5">
-                  <select class="input w-auto max-w-56 py-1" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
+                <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-500 tabular-nums max-sm:p-0">{formatBytes(f.size)}</td>
+                <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
+                  <select class="input w-auto max-w-56 py-1 max-sm:w-full max-sm:max-w-none" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
                     <option value="">{t('files.wholeSurvey')}</option>
                     {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
                   </select>
                 </td>
-                <td class="px-3 py-1.5">
-                  <select class="input w-auto py-1" disabled={survey.demo} value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
+                <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
+                  <select class="input w-auto py-1 max-sm:w-full" disabled={survey.demo} value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
                     <option value="both">{t('files.vis.both')}</option>
                     <option value="survey_page">{t('files.vis.survey_page')}</option>
                     <option value="results">{t('files.vis.results')}</option>
                   </select>
                 </td>
-                <td class="px-3 py-1.5">
-                  <div class="flex justify-end gap-1" class:hidden={survey.demo}>
+                <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0 {survey.demo ? 'max-sm:hidden' : ''}">
+                  <div class="flex justify-end gap-1 max-sm:justify-start" class:hidden={survey.demo}>
                     <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
                     <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
                   </div>
                 </td>
               </tr>
               {#if openPreview === f.uuid}
-                <tr class="border-b border-neutral-100 dark:border-neutral-800"><td colspan="5" class="px-3 py-3"><FileViewer file={f} /></td></tr>
+                <tr class="border-b border-neutral-100 max-sm:block dark:border-neutral-800"><td colspan="5" class="px-3 py-3 max-sm:block"><FileViewer file={f} /></td></tr>
               {/if}
             {/each}
           </tbody>

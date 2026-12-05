@@ -305,7 +305,7 @@
 {#if created}
   <div class="mx-auto max-w-3xl space-y-8">
     <div>
-      <h1 class="text-3xl font-semibold text-neutral-900 dark:text-white">{t('create.doneTitle')}</h1>
+      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.doneTitle')}</h1>
       <p class="mt-1 text-neutral-700 dark:text-neutral-300">{t('create.doneText')}</p>
     </div>
     {#if uploadStatus}<p class="text-sm" role="status">{uploadStatus}</p>{/if}
@@ -321,7 +321,7 @@
         <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
       </div>
     {/if}
-    <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-5 sm:p-6 dark:bg-neutral-900">
+    <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-4 sm:p-6 dark:bg-neutral-900">
       <h2 class="section-title flex items-center gap-2">{t('create.forYou')} <InfoTip label={t('help.adminLink')} text={t('help.adminLinkText')} /></h2>
       <p class="text-neutral-800 dark:text-neutral-200">{t('create.saveWarning')}</p>
       <button class="btn-primary btn-lg" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
@@ -355,7 +355,7 @@
 {:else}
   <form class="mx-auto max-w-3xl space-y-10" onsubmit={submit} novalidate>
     <div>
-      <h1 class="text-3xl font-semibold text-neutral-900 dark:text-white">{t('create.title')}</h1>
+      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.title')}</h1>
       <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
       {#if config?.demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('create.demoHint')} <a class="link" href="/demo">{t('create.demoLink')}</a></p>{/if}
     </div>
@@ -374,13 +374,13 @@
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span class="w-6 text-right font-serif text-lg font-semibold text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
                 <input
-                  class="input min-w-48 flex-1"
+                  class="input min-w-0 flex-1 sm:min-w-48"
                   placeholder={t('create.optionPlaceholder', { n: i + 1 })}
                   bind:value={p.title}
                   maxlength="200"
                   aria-label={t('field.projectTitle')}
                 />
-                <label class="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                <label class="flex items-center gap-2 text-sm text-neutral-600 max-sm:order-last max-sm:pl-9 dark:text-neutral-400">
                   {t('field.capacity')}
                   <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
                 </label>
@@ -395,7 +395,7 @@
               </div>
               {#if p.showDescription}
                 <MarkdownTextarea
-                  class="input mt-2 ml-9 w-[calc(100%-2.25rem)] font-mono"
+                  class="input mt-2 w-full font-mono sm:ml-9 sm:w-[calc(100%-2.25rem)]"
                   rows={3}
                   placeholder={t('field.projectDescription')}
                   ariaLabel={t('field.projectDescription')}
@@ -405,10 +405,10 @@
                 />
               {/if}
               {#if p.files?.length}
-                <ul class="mt-2 ml-9 space-y-0.5 text-sm">
+                <ul class="mt-2 space-y-0.5 text-sm sm:ml-9">
                   {#each p.files as file, k (k)}
                     <li class="flex items-center gap-2">
-                      <span class="truncate text-neutral-700 dark:text-neutral-300">{file.name}</span>
+                      <span class="min-w-0 truncate text-neutral-700 dark:text-neutral-300">{file.name}</span>
                       <span class="text-neutral-500">· {formatBytes(file.data.byteLength)}</span>
                       <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
                     </li>
@@ -439,7 +439,7 @@
       {/if}
       {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
       {#if error}<p class="alert-error" role="alert">{error}{#if fieldErrors.length} ({fieldErrors.join(', ')}){/if}</p>{/if}
-      <button class="btn-primary btn-lg" disabled={busy || imagesBusy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
+      <button class="btn-primary btn-lg max-sm:w-full" disabled={busy || imagesBusy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
       <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>
