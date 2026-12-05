@@ -128,7 +128,9 @@ jobs:
       - name: Image name matches docker-compose.yml
         if: steps.exists.outputs.skip != 'true'
         run: |
-          grep -qE "^[[:space:]]*image:[[:space:]]*${IMAGE_NAME}:" docker-compose.yml || {
+          # Current form: image: ${APP_IMAGE:-<name>}:...; older tags: image: <name>:...
+          grep -qF "image: \${APP_IMAGE:-${IMAGE_NAME}}:" docker-compose.yml ||
+            grep -qE "^[[:space:]]*image:[[:space:]]*${IMAGE_NAME}:" docker-compose.yml || {
             echo "::error::docker-compose.yml does not use ${IMAGE_NAME}; the VPS would pull an image this workflow never pushes"; exit 1; }
 
       - name: Build image
