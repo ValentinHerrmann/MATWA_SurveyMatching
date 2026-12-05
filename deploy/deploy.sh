@@ -94,10 +94,16 @@ case "$cmd" in
     if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
       echo "error: invalid version '$version' (expected e.g. 1.2.0)" >&2; exit 2
     fi
-    # A key pointed at the wrong stack must fail loudly, not deploy a PR to production (or vice versa).
+    # A PR build that reaches the production script (e.g. one deploy key shared by both stacks) is
+    # handed to the preview stack, never deployed here. stdin (the compose file) passes through.
     if [[ "$mode" == production && "$version" == *-pr.* ]]; then
-      echo "error: $version is a preview (PR) build, but this is the production stack ($APP_DIR)." >&2
-      echo "       The SSH key used belongs to production: check DEPLOY_SSH_KEY in the GitHub 'preview' environment." >&2
+      preview_dir="${MATWA_PREVIEW_DIR:-${APP_DIR}-preview}"
+      if [[ -x "$preview_dir/deploy.sh" ]] && grep -qE '^DEPLOY_MODE=preview$' "$preview_dir/.env" 2>/dev/null; then
+        echo "==> $version is a preview build: handing over to $preview_dir"
+        MATWA_DIR="$preview_dir" exec "$preview_dir/deploy.sh" deploy "$version"
+      fi
+      echo "error: $version is a preview (PR) build, but this is the production stack ($APP_DIR)" >&2
+      echo "       and no preview stack with DEPLOY_MODE=preview was found at $preview_dir." >&2
       exit 2
     fi
     if [[ "$mode" == preview && "$version" != *-pr.* ]]; then
