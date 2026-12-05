@@ -1,0 +1,142 @@
+name: Preview
+
+# Deploys every push to a non-draft pull request to the preview stack on the VPS: a separate copy of
+# production (own directory, port, database, domain and .env) running its own image
+# ghcr.io/valentinherrmann/matwa_surveymatching-preview. There is one preview instance, so the newest
+# push to any open, non-draft PR wins. Version: <package.json version>-pr.<PR>.<run>.<short sha>.
+# PRs from forks are skipped (they get no secrets). Setup: docs/DEPLOYMENT.md, "Preview".
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# One preview instance: a newer push replaces a deploy that has not started yet. deploy.sh on the VPS
+# also serialises deploys with a lock, so a cancelled run never leaves two deploys racing.
+# Runs that deploy nothing (drafts, forks) get a group of their own, so they never cancel a real deploy.
+concurrency:
+  group: >-
+    preview-${{ (github.event.pull_request.draft ||
+    github.event.pull_request.head.repo.full_name != github.repository) && github.run_id || 'deploy' }}
+  cancel-in-progress: true
+
+env:
+  # Separate package from production's matwa_surveymatching, so a PR build can never be deployed as a
+  # production version. Must match APP_IMAGE in /opt/matwa-preview/.env on the VPS.
+  IMAGE_NAME: ghcr.io/valentinherrmann/matwa_surveymatching-preview
+
+jobs:
+  image:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
+      - name: Checkout PR head (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth 1 origin "+refs/pull/${PR}/head:refs/ci/head"
+          git checkout -q --detach refs/ci/head
+          git log --oneline -1
+
+      - name: Resolve version
+        id: meta
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          RUN: ${{ github.run_number }}
+        run: |
+          base="$(jq -r .version package.json)"; base="${base%%-*}"
+          v="${base}-pr.${PR}.${RUN}.$(git rev-parse --short=7 HEAD)"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::Bad version '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE_NAME}:$v" >> "$GITHUB_OUTPUT"
+
+      - name: docker-compose.yml takes the image from APP_IMAGE
+        run: |
+          grep -qF '${APP_IMAGE:-' docker-compose.yml || {
+            echo "::error::docker-compose.yml must use image: \${APP_IMAGE:-...}:\${APP_VERSION...}; the preview stack could not run its own image"; exit 1; }
+
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg APP_VERSION="${{ steps.meta.outputs.version }}" \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            --label org.opencontainers.image.version="${{ steps.meta.outputs.version }}" \
+            --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+            -t "${{ steps.meta.outputs.image }}" .
+
+      - name: Smoke test
+        run: scripts/smoke-test-image.sh "${{ steps.meta.outputs.image }}" "${{ steps.meta.outputs.version }}"
+
+      - name: Push image
+        env:
+          TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
+          if ! docker push "${{ steps.meta.outputs.image }}"; then
+            echo "::error title=GHCR push denied::The registry refused the push. If the package matwa_surveymatching-preview already exists, add this repository with the Write role under its Package settings -> Manage Actions access, or set a GHCR_TOKEN secret. See docs/DEPLOYMENT.md, Troubleshooting."
+            exit 1
+          fi
+
+      # Handed to the deploy job, which pipes it to deploy.sh (preview builds have no tag to fetch it from).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-compose
+          path: docker-compose.yml
+          retention-days: 1
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Settings -> Environments -> preview: holds its own DEPLOY_* secrets (a key that only reaches
+    # /opt/matwa-preview/deploy.sh). Variable PREVIEW_URL, if set, is linked from the PR.
+    environment:
+      name: preview
+      url: ${{ vars.PREVIEW_URL }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-compose
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          for v in SSH_KEY KNOWN_HOSTS HOST USER; do
+            [[ -n "${!v}" ]] || { echo "::error::Secret DEPLOY_${v} is not set in the preview environment (see docs/DEPLOYMENT.md, Preview)"; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy ${{ needs.image.outputs.version }}
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            "${USER}@${HOST}" "deploy ${{ needs.image.outputs.version }}" < docker-compose.yml
+
+      - name: Clean up key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

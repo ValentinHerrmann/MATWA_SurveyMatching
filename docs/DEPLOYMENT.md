@@ -189,6 +189,94 @@ After that, delete the private key file from your computer, or keep it in a pass
    - `https://survey.example.org/api/health` shows the deployed version (e.g. `"version":"1.0.0-main.1.e5bafb8"`);
    - you can create a survey at `https://survey.example.org/new` (with your `CREATION_KEY`, if you set one).
 
+## Preview stack (optional)
+
+Every push to a **non-draft pull request** is deployed to a preview instance on the same VPS:
+
+```
+push to a PR (not draft, not a fork) ─> GitHub Actions "Preview": build, smoke test,
+    push ghcr.io/valentinherrmann/matwa_surveymatching-preview:<version>
+    └─ SSH (its own locked-down key) ─> VPS: /opt/matwa-preview/deploy.sh deploy <version>
+Browser ─> Cloudflare ─> Caddy ─> preview container on 127.0.0.1:3001
+```
+
+- **Separate stack:** own directory (`/opt/matwa-preview`), compose project, port, database, `.env`,
+  domain and deploy key. Nothing is shared with production except the VPS, Docker and Caddy.
+- **Own image:** `matwa_surveymatching-preview`, a different GHCR package from production's, with
+  versions like `1.0.0-pr.17.42.ab12cd3` (PR 17, run 42, commit `ab12cd3`). The production deploy key
+  cannot deploy it and the preview key cannot reach production.
+- **Mirrors production:** the same Dockerfile, `docker-compose.yml` (taken from the PR itself, so
+  compose changes are previewed too), `deploy.sh` and Caddy setup.
+- **One instance:** the newest push to any open, non-draft PR wins. Marking a draft "Ready for
+  review" deploys it. PRs from forks are not deployed (they get no secrets).
+- **Shared preview database:** if the deployed PR cannot open the database another PR migrated
+  (`DB_TOO_NEW` or `HASH_MISMATCH`), `deploy.sh` wipes the preview data and starts fresh. Never put
+  real survey data on the preview.
+
+Setup, once (replace `survey-preview.example.org` with your preview domain):
+
+1. **Cloudflare:** DNS record `survey-preview.example.org` → VPS IP, proxied. Keep the preview one
+   level below the zone: Cloudflare's free edge certificate does not cover `preview.survey.example.org`.
+   Create an origin certificate for it (or one for `*.example.org` covering both) and reference it in
+   the Caddy block. For Turnstile, add the preview hostname to the widget or leave the keys empty.
+2. **VPS, as root:**
+
+   ```bash
+   install -d -o matwa-deploy -g matwa-deploy -m 750 /opt/matwa-preview
+   ```
+
+   ```bash
+   install -d -o 1000 -g 1000 -m 750 /opt/matwa-preview/data
+   ```
+
+3. **VPS, as `matwa-deploy`:**
+
+   ```bash
+   cd /opt/matwa-preview && curl -fsSLO https://raw.githubusercontent.com/ValentinHerrmann/MATWA_UI/main/deploy/deploy.sh && chmod 750 deploy.sh
+   ```
+
+   ```bash
+   cp /opt/matwa/.env .env && chmod 600 .env
+   ```
+
+   Edit `/opt/matwa-preview/.env`:
+
+   | Variable | Value |
+   |---|---|
+   | `DEPLOY_MODE` | `preview` |
+   | `APP_IMAGE` | `ghcr.io/valentinherrmann/matwa_surveymatching-preview` |
+   | `HOST_PORT` | `3001` (anything but production's port) |
+   | `PUBLIC_ORIGIN` | `https://survey-preview.example.org` |
+   | `CREATION_KEY` | a **different** secret from production's |
+
+4. **Caddy:** uncomment the preview block at the end of `Caddyfile.example` in `/etc/caddy/Caddyfile`,
+   set the domain (and optionally `basic_auth`), then
+   `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`.
+5. **Deploy key:** generate a **second** key pair (`ssh-keygen -t ed25519 -N '' -C github-deploy-matwa-preview -f matwa-preview-deploy`)
+   and authorize it for `matwa-deploy` with the preview script as forced command:
+
+   ```bash
+   echo 'command="/opt/matwa-preview/deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty PASTE_PUBLIC_KEY_HERE' >> ~/.ssh/authorized_keys
+   ```
+
+6. **GitHub:** Settings → Environments → New environment `preview` with the same secrets as in step 6
+   (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KNOWN_HOSTS`, optional `DEPLOY_PORT`), but `DEPLOY_SSH_KEY` =
+   the **preview** private key. Optionally add the environment variable `PREVIEW_URL` =
+   `https://survey-preview.example.org`; the PR then links to it.
+   Recommended: on the `production` environment, set **Deployment branches** to `main` only, so a PR
+   build can never use the production key.
+7. **First preview deploy:** push to a non-draft PR. Like the production package, the new
+   `matwa_surveymatching-preview` package is private: make it public (or `docker login ghcr.io` on the
+   VPS) and re-run the failed job.
+
+| Task | How |
+|---|---|
+| **Which PR is deployed?** | `ssh -i matwa-preview-deploy matwa-deploy@vps.example.org status` (the version contains `pr.<number>`), or the PR's "Deployments" entry |
+| **Redeploy a PR** | Push to it, or Actions → Preview → re-run its latest run |
+| **Wipe preview data** | `ssh -i matwa-preview-deploy matwa-deploy@vps.example.org reset` |
+| **Pause previews** | Actions → Preview → **⋯ → Disable workflow** |
+| **Old preview images** | GHCR keeps every version; delete old ones under the package's settings when they pile up |
+
 ## Day-to-day operations
 
 | Task | How |
@@ -203,7 +291,7 @@ After that, delete the private key file from your computer, or keep it in a pass
 | **Delete plaintext backups now** | After upgrading to encryption at rest: `docker compose exec app node dist/cli.js purge-plaintext-backups` (otherwise automatic after `PLAINTEXT_BACKUP_GRACE_DAYS`) |
 | **Manual backup** | `docker compose exec app node dist/cli.js backup` (daily snapshots happen automatically) |
 | **Off-site backups** | Copy `/opt/matwa/data` (database, uploads, `secret`) off the server regularly, e.g. with restic. Since the upgrade to encryption at rest, these copies hold only ciphertext. Delete copies made before it by hand. |
-| **Update deploy.sh** | Download it again from `main` into `/opt/matwa`, as in step 3. |
+| **Update deploy.sh** | Download it again from `main` into `/opt/matwa` (and `/opt/matwa-preview`), as in step 3. |
 
 ## Troubleshooting
 

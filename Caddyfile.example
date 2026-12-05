@@ -37,3 +37,22 @@ survey.example.org {
 		header_up X-Client-IP {client_ip}
 	}
 }
+
+# Preview stack (docs/DEPLOYMENT.md, "Preview"): uncomment, replace the domain, reload Caddy.
+# survey-preview.example.org {
+# 	# tls /etc/caddy/origin.pem /etc/caddy/origin-key.pem
+# 	encode zstd gzip
+# 	request_body {
+# 		max_size 100MB
+# 	}
+# 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+# 	# Keep unreviewed PR builds out of search engines.
+# 	header X-Robots-Tag "noindex, nofollow"
+# 	# Optional: restrict access. Hash a password with: caddy hash-password
+# 	# basic_auth {
+# 	# 	preview <hash>
+# 	# }
+# 	reverse_proxy 127.0.0.1:3001 {
+# 		header_up X-Client-IP {client_ip}
+# 	}
+# }

@@ -183,6 +183,10 @@ VPS, `deploy/deploy.sh` pulls the pinned version, restarts the container, and wa
 `/api/health` reports the new version. Database migrations run automatically at startup, after a
 verified backup.
 
+Every push to a **non-draft pull request** is deployed the same way to a separate **preview** stack on
+the VPS (own image `matwa_surveymatching-preview`, directory, port, database, domain and deploy key);
+see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#preview-stack-optional).
+
 **→ Step-by-step setup (Cloudflare, VPS, Caddy, deploy key, GitHub secrets, first deploy):
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**
 

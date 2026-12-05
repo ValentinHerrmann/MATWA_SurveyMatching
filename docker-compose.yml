@@ -5,7 +5,8 @@
 services:
   app:
     # Always a pinned release version (set by deploy.sh in .env); never :latest.
-    image: ghcr.io/valentinherrmann/matwa_surveymatching:${APP_VERSION:?set APP_VERSION in .env}
+    # The preview stack sets APP_IMAGE in its .env to its own image (see docs/DEPLOYMENT.md, "Preview").
+    image: ${APP_IMAGE:-ghcr.io/valentinherrmann/matwa_surveymatching}:${APP_VERSION:?set APP_VERSION in .env}
     init: true
     restart: unless-stopped
     # Graceful shutdown: finish requests, checkpoint the WAL, close the database.
