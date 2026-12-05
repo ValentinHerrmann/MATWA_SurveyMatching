@@ -12,12 +12,12 @@
 
 <div>
   <span class="label">{label}</span>
-  <div class="flex gap-2">
-    <input class="input font-mono" readonly value={secret && !reveal ? '•'.repeat(Math.min(value.length, 24)) : value} aria-label={label} />
+  <div class="flex flex-wrap gap-2 sm:flex-nowrap">
+    <input class="input min-w-0 flex-1 basis-full font-mono sm:basis-auto" readonly value={secret && !reveal ? '•'.repeat(Math.min(value.length, 24)) : value} aria-label={label} />
     {#if secret}
-      <button type="button" class="btn-secondary" onclick={() => (reveal = !reveal)}>{reveal ? t('common.hide') : t('common.show')}</button>
+      <button type="button" class="btn-secondary max-sm:flex-1" onclick={() => (reveal = !reveal)}>{reveal ? t('common.hide') : t('common.show')}</button>
     {/if}
-    <button type="button" class="btn-secondary min-w-24" onclick={copy}>{copied ? t('common.copied') : t('common.copy')}</button>
+    <button type="button" class="btn-secondary min-w-24 max-sm:flex-1" onclick={copy}>{copied ? t('common.copied') : t('common.copy')}</button>
   </div>
   {#if hint}<p class="hint">{hint}</p>{/if}
 </div>

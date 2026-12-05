@@ -127,8 +127,8 @@
 {:else if !survey}
   {#if info.demo}<div class="mx-auto mb-6 max-w-3xl"><DemoBanner view="student" accessCode={info.demo.accessCode} /></div>{/if}
   <div class="card mx-auto max-w-md">
-    <div class="mb-3 flex items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold">{info.title ?? t('student.protectedTitle')}</h1>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 class="min-w-0 text-xl font-semibold">{info.title ?? t('student.protectedTitle')}</h1>
       <StateBadge state={info.effectiveState} />
     </div>
     <!-- Reload the info after unlocking: the results link (with its key) is only handed out to unlocked students. -->
@@ -146,7 +146,7 @@
       <p class="text-sm text-neutral-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
       <ol class="mt-3 space-y-1">
         {#each receipt.ranking as r, i (r.id)}
-          <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span>{r.title}</li>
+          <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{r.title}</span></li>
         {/each}
       </ol>
       {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
@@ -213,7 +213,7 @@
             {t('legal.studentHint')}
             <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
           </p>
-          <button class="btn-primary px-6 py-2.5" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
+          <button class="btn-primary px-6 py-2.5 max-sm:w-full" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
         </div>
       </section>
     {/if}
@@ -223,7 +223,7 @@
     <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
     <ol class="mt-3 space-y-1">
       {#each ranking as id, i (id)}
-        <li class="flex gap-3 text-sm"><span class="w-6 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span>{titleOf(id)}</li>
+        <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{titleOf(id)}</span></li>
       {/each}
     </ol>
     <p class="alert-warn mt-4">{t('student.confirmFinal')}</p>

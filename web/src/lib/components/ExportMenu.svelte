@@ -12,13 +12,17 @@
   let el: HTMLDetailsElement | undefined = $state();
   // Fixed position, so the menu is not clipped by scrollable tables it sits in.
   let pos = $state('');
+  // The menu is only rendered while open: a closed <details> still lays out its fixed-position content,
+  // which widened the page on phones.
+  let isOpen = $state(false);
   function place() {
+    isOpen = !!el?.open;
     if (!el?.open) return;
     const r = el.querySelector('summary')!.getBoundingClientRect();
-    const w = 288;
-    const left = align === 'right' ? Math.max(8, r.right - w) : Math.min(r.left, window.innerWidth - w - 8);
+    const w = Math.min(288, window.innerWidth - 16);
+    const left = align === 'right' ? Math.max(8, r.right - w) : Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
     const below = window.innerHeight - r.bottom > 260;
-    pos = below ? `top:${r.bottom + 4}px;left:${left}px` : `bottom:${window.innerHeight - r.top + 4}px;left:${left}px`;
+    pos = `width:${w}px;left:${left}px;` + (below ? `top:${r.bottom + 4}px` : `bottom:${window.innerHeight - r.top + 4}px`);
   }
   function pick(i: ExportItem) {
     if (el) el.open = false;
@@ -42,16 +46,18 @@
     {label || t('export.button')}
     <span aria-hidden="true" class="text-[10px]">▾</span>
   </summary>
+  {#if isOpen}
   <div
-    class="fixed z-50 w-72 rounded-md border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+    class="fixed z-50 max-h-[70dvh] overflow-y-auto rounded-md border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
     style={pos}
     role="menu"
   >
     {#each items as i, k (k)}
-      <button type="button" role="menuitem" class="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800" onclick={() => pick(i)}>
+      <button type="button" role="menuitem" class="block w-full px-3 py-2.5 text-left sm:py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800" onclick={() => pick(i)}>
         {i.label}
         {#if i.hint}<span class="block text-xs text-neutral-500">{i.hint}</span>{/if}
       </button>
     {/each}
   </div>
+  {/if}
 </details>

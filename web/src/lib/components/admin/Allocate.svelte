@@ -338,8 +338,8 @@
       </div>
       {#if inst && showText}
         <div class="grid gap-3 md:grid-cols-2">
-          <pre class="max-h-72 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{inst.text}</pre>
-          <pre class="max-h-72 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{legend}</pre>
+          <pre class="max-h-72 min-w-0 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{inst.text}</pre>
+          <pre class="max-h-72 min-w-0 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{legend}</pre>
         </div>
       {/if}
       {#if inst}
@@ -376,7 +376,7 @@
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div class="min-w-0">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-semibold text-neutral-900 dark:text-white">{nameOf(a)}</span>
+          <span class="font-semibold break-anywhere text-neutral-900 dark:text-white">{nameOf(a)}</span>
           {#if a === recommended && !a.stale}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('alloc.recommended')}</span>{/if}
           {#if a.published}<span class="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">{t('matching.published')}</span>{/if}
           {#if a.stale}<span class="badge bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{t('matching.stale')}</span>{/if}
@@ -418,15 +418,15 @@
       <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
         <div><dt class="text-neutral-500">{t('matching.algorithmName')}</dt><dd>{detail.algorithm}</dd></div>
         <div><dt class="text-neutral-500">{t('matching.avgRank')}</dt><dd class="tabular-nums">{detail.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
-        <div><dt class="text-neutral-500">Seed</dt><dd class="font-mono">{detail.seed}</dd></div>
-        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div><dt class="text-neutral-500">{k}</dt><dd class="font-mono">{v}</dd></div>{/each}
+        <div class="min-w-0"><dt class="text-neutral-500">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
+        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-500 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
       </dl>
     </details>
   {/if}
 </Modal>
 
 <Modal bind:open={editOpen} title={t('matching.adjustTitle')} wide>
-  <div class="sticky -top-4 z-10 -mx-5 -mt-4 mb-3 border-b border-neutral-200 bg-white px-5 pt-4 pb-3 dark:border-neutral-800 dark:bg-neutral-900">
+  <div class="sticky -top-4 z-10 -mx-4 -mt-4 mb-3 border-b border-neutral-200 bg-white px-4 pt-4 pb-3 sm:-mx-5 sm:px-5 dark:border-neutral-800 dark:bg-neutral-900">
     <p class="mb-2 text-sm text-neutral-600 dark:text-neutral-400">{t('matching.adjustHint')}</p>
     <ul class="mb-3 grid max-h-28 gap-x-6 overflow-y-auto text-sm sm:grid-cols-2 lg:grid-cols-3" aria-label={t('matching.capacityBar')}>
       {#each activeProjects as p (p.id)}
@@ -438,19 +438,20 @@
       {/each}
     </ul>
     <div class="flex flex-wrap items-center gap-3">
-      <input class="input max-w-xs py-1" type="search" bind:value={editQuery} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
+      <input class="input py-1 sm:max-w-xs" type="search" bind:value={editQuery} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked={editOnlyIssues} onchange={(e) => setOnlyIssues((e.target as HTMLInputElement).checked)} /> {t('matching.onlyIssues')}</label>
     </div>
   </div>
-  <table class="w-full text-left text-sm">
-    <tbody>
+  <!-- Phones: name and rank on one line, the full-width choice below. -->
+  <table class="w-full text-left text-sm max-sm:block">
+    <tbody class="max-sm:block">
       {#each editRows as sid (sid)}
         {@const r = rankOf(sid, editAssign[sid] ?? null)}
-        <tr class="border-t border-neutral-100 dark:border-neutral-800">
-          <td class="py-1.5 pr-2">{names.get(sid)}</td>
-          <td class="w-24 text-xs {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{r === null ? '—' : t('matching.choiceN', { n: r })}</td>
-          <td class="py-1.5">
-            <select class="input py-1" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
+        <tr class="border-t border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:py-2 dark:border-neutral-800">
+          <td class="py-1.5 pr-2 break-anywhere max-sm:p-0 max-sm:font-medium">{names.get(sid)}</td>
+          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{r === null ? '—' : t('matching.choiceN', { n: r })}</td>
+          <td class="py-1.5 max-sm:col-span-2 max-sm:pt-1 max-sm:pb-0">
+            <select class="input py-1 max-sm:py-2" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
               <option value={null}>— {t('alloc.withoutPlace')} —</option>
               {#each activeProjects as p (p.id)}
                 {@const pr = rankOf(sid, p.id)}

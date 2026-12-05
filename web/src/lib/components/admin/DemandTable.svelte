@@ -21,7 +21,7 @@
 {#if subs.length === 0}
   <p class="text-sm text-neutral-500">{t('demand.empty')}</p>
 {:else}
-  <div class="overflow-x-auto">
+  <div class="scroll-x">
     <table class="w-full text-left text-sm">
       <thead class="text-xs text-neutral-500">
         <tr class="border-b border-neutral-200 dark:border-neutral-800">
@@ -39,7 +39,7 @@
         {#each sorted as r (r.projectId)}
           {@const first = r.byRank[0] ?? 0}
           <tr class="border-b border-neutral-100 last:border-0 dark:border-neutral-800 {r.any === 0 ? 'text-neutral-400' : ''}">
-            <td class="max-w-64 truncate py-1.5 pr-3" title={r.title}>{r.title}</td>
+            <td class="max-w-64 truncate py-1.5 pr-3 max-sm:max-w-[40vw]" title={r.title}>{r.title}</td>
             <td class="px-2 py-1.5 text-right tabular-nums">{r.capacity}</td>
             {#each Array(n) as _, i (i)}
               <td class="px-2 py-1.5 text-right tabular-nums {i === 0 && first > r.capacity ? 'font-semibold text-red-700 dark:text-red-400' : ''}">{r.byRank[i] ?? 0}</td>

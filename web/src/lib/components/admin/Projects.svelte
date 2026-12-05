@@ -227,9 +227,10 @@
       <h3 class="section-title">{t('options.listTitle')} <span class="font-sans text-base font-normal text-neutral-500">({active})</span></h3>
       <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.totalCapacity', { n: totalCapacity })}</p>
     </div>
-    <div class="sheet overflow-x-auto">
-      <table class="w-full text-left">
-        <thead class="border-b border-neutral-200 text-xs text-neutral-500 dark:border-neutral-800">
+    <!-- Phones: each option is a stacked block (number | title | places, then attachments and actions below). -->
+    <div class="sheet scroll-x">
+      <table class="w-full text-left max-sm:block">
+        <thead class="border-b border-neutral-200 text-xs text-neutral-500 max-sm:hidden dark:border-neutral-800">
           <tr>
             <th class="w-10 px-3 py-2 font-medium">#</th>
             <th class="px-3 py-2 font-medium">{t('field.projectTitle')}</th>
@@ -238,42 +239,43 @@
             <th class="px-3 py-2"><span class="sr-only">{t('subs.actions')}</span></th>
           </tr>
         </thead>
-        <tbody class="rows">
+        <tbody class="rows max-sm:block">
           {#each survey.projects as p, idx (p.id)}
-            <tr class={p.withdrawn ? 'text-neutral-400 dark:text-neutral-500' : ''}>
-              <td class="px-3 py-2 align-top">
+            <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-400 dark:text-neutral-500' : ''}">
+              <td class="px-3 py-2 align-top max-sm:row-span-2 max-sm:pr-1">
                 <div class="flex items-center gap-0.5 text-sm">
                   <span class="w-5 text-neutral-400 tabular-nums">{idx + 1}</span>
                   {#if !ro}
-                  <span class="flex flex-col">
-                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                  <span class="flex flex-col max-sm:gap-1">
+                    <button class="px-1 text-[10px] leading-3 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
                   </span>
                   {/if}
                 </div>
               </td>
-              <td class="max-w-md px-3 py-2">
-                <button class="text-left font-medium break-words text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
+              <td class="max-w-md px-3 py-2 max-sm:min-w-0 max-sm:px-1">
+                <button class="text-left font-medium break-anywhere hyphens-auto text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
                 {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
                 {#if excerpt(p.descriptionMd)}<p class="line-clamp-1 text-sm text-neutral-500">{excerpt(p.descriptionMd)}</p>{/if}
               </td>
-              <td class="px-3 py-2">
+              <td class="px-3 py-2 max-sm:pl-1">
+                <span class="block text-[11px] text-neutral-500 sm:hidden" aria-hidden="true">{t('field.capacity')}</span>
                 <input
                   type="number"
                   min="1"
                   max="1000"
-                  class="input w-20 py-1"
+                  class="input w-20 py-1 max-sm:w-16"
                   value={p.capacity}
                   disabled={act.busy || ro}
                   aria-label={t('projects.capacityOf', { title: p.title })}
                   onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
-              <td class="px-3 py-2 text-sm">
-                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400">–</span>{/if}
+              <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5 {ro && !fileCount(p) ? 'max-sm:hidden' : ''}">
+                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400 max-sm:hidden">–</span>{/if}
               </td>
-              <td class="px-3 py-2">
-                <div class="flex flex-wrap justify-end gap-x-4 gap-y-1">
+              <td class="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:px-1 max-sm:pt-1 max-sm:pb-2">
+                <div class="flex flex-wrap justify-end gap-x-4 gap-y-1 max-sm:justify-start">
                   <button class="link" onclick={() => openEdit(p)}>{ro ? t('common.details') : t('common.edit')}</button>
                   {#if ro}
                     <!-- read-only demo -->
@@ -290,11 +292,11 @@
             </tr>
           {/each}
           {#if !ro}
-          <tr class="bg-neutral-50/70 dark:bg-neutral-950/40">
-            <td class="px-3 py-2 text-neutral-400">{survey.projects.length + 1}</td>
-            <td class="px-3 py-2" colspan="4">
+          <tr class="bg-neutral-50/70 max-sm:flex max-sm:items-start dark:bg-neutral-950/40">
+            <td class="px-3 py-2 text-neutral-400 max-sm:pt-4">{survey.projects.length + 1}</td>
+            <td class="px-3 py-2 max-sm:min-w-0 max-sm:flex-1 max-sm:pl-0" colspan="4">
               <form class="flex flex-wrap items-center gap-2" onsubmit={quickAdd}>
-                <input bind:this={quickInput} class="input min-w-48 flex-1" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
+                <input bind:this={quickInput} class="input min-w-0 flex-1 basis-full sm:min-w-48 sm:basis-auto" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
                 <label class="flex items-center gap-2 text-sm">{t('field.capacity')}<input type="number" class="input w-20" min="1" max="1000" bind:value={quickCapacity} /></label>
                 <button class="btn-primary" disabled={act.busy || !quickTitle.trim()}>+ {t('create.addProject')}</button>
                 <button type="button" class="link" onclick={openNew}>{t('options.withDetails')}</button>

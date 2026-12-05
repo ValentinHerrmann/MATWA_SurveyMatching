@@ -61,13 +61,13 @@
 
 <div class="space-y-4">
   <div class="no-print flex flex-wrap items-center gap-3">
-    <div class="inline-flex overflow-hidden rounded border border-neutral-300 dark:border-neutral-700" role="group" aria-label={t('alloc.view')}>
+    <div class="inline-flex overflow-hidden rounded border max-sm:w-full max-sm:[&>button]:flex-1 border-neutral-300 dark:border-neutral-700" role="group" aria-label={t('alloc.view')}>
       <button type="button" class={seg(view === 'option')} aria-pressed={view === 'option'} onclick={() => (view = 'option')}>{t('alloc.byOption')}</button>
       <button type="button" class="{seg(view === 'student')} border-l border-neutral-300 dark:border-neutral-700" aria-pressed={view === 'student'} onclick={() => (view = 'student')}>
         {t('alloc.byStudent')}
       </button>
     </div>
-    <input class="input max-w-60" type="search" bind:value={query} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
+    <input class="input min-w-0 flex-1 sm:max-w-60 sm:flex-none" type="search" bind:value={query} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
     <div class="ml-auto flex items-center gap-3">
       {#if print}<button type="button" class="link" onclick={() => window.print()}>{t('student.print')}</button>{/if}
       <ExportMenu items={exportItems} size="sm" />
@@ -80,7 +80,7 @@
         {@const over = g.capacity !== null && g.people.length > g.capacity}
         <li class="break-inside-avoid">
           <div class="flex items-baseline justify-between gap-3 border-b border-neutral-300 pb-1 dark:border-neutral-700">
-            <h4 class="font-semibold {g.projectId === null ? 'text-red-700 dark:text-red-400' : 'text-neutral-900 dark:text-white'}">{g.title ?? t('alloc.withoutPlace')}</h4>
+            <h4 class="min-w-0 font-semibold break-anywhere {g.projectId === null ? 'text-red-700 dark:text-red-400' : 'text-neutral-900 dark:text-white'}">{g.title ?? t('alloc.withoutPlace')}</h4>
             {#if g.capacity !== null}
               <span class="shrink-0 text-sm tabular-nums {over ? 'font-semibold text-red-700 dark:text-red-400' : 'text-neutral-500'}">{t('alloc.places', { n: g.people.length, max: g.capacity })}</span>
             {:else}
@@ -91,9 +91,9 @@
             <ol class="mt-1 text-sm">
               {#each g.shown as p, i (i)}
                 <li class="flex justify-between gap-3 py-0.5">
-                  <span>{p.name}</span>
+                  <span class="min-w-0 break-anywhere">{p.name}</span>
                   {#if g.projectId !== null}
-                    <span class="text-xs tabular-nums {p.rank === 1 ? 'text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-500'}">{choice(p.rank, true)}</span>
+                    <span class="shrink-0 text-xs tabular-nums {p.rank === 1 ? 'text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-500'}">{choice(p.rank, true)}</span>
                   {/if}
                 </li>
               {/each}
@@ -118,8 +118,8 @@
       <tbody class="rows">
         {#each studentRows as x, i (i)}
           <tr>
-            <td class="py-1.5 pr-3">{x.name}</td>
-            <td class="py-1.5 pr-3 {x.project === null ? 'text-red-700 dark:text-red-400' : ''}">{x.project ?? t('alloc.withoutPlace')}</td>
+            <td class="py-1.5 pr-3 break-anywhere">{x.name}</td>
+            <td class="py-1.5 pr-3 break-anywhere {x.project === null ? 'text-red-700 dark:text-red-400' : ''}">{x.project ?? t('alloc.withoutPlace')}</td>
             <td class="py-1.5 text-neutral-600 dark:text-neutral-400">{choice(x.rank, x.project !== null)}</td>
           </tr>
         {:else}

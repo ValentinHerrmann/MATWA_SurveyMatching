@@ -28,13 +28,13 @@
 
 <svelte:head><title>{t('app.name')}</title></svelte:head>
 
-<div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+<div class="grid gap-5 sm:gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
   <section class="card">
-    <h1 class="text-3xl font-semibold text-neutral-900 sm:text-4xl dark:text-white">{t('home.title')}</h1>
+    <h1 class="text-2xl font-semibold text-neutral-900 sm:text-4xl dark:text-white">{t('home.title')}</h1>
     <p class="mt-4 max-w-prose text-base text-neutral-600 dark:text-neutral-400">{t('home.subtitle')}</p>
     <div class="mt-6 flex flex-wrap items-center gap-3">
-      <a href="/new" class="btn-primary px-5 py-2.5 text-base">{t('home.create')}</a>
-      {#if demo}<a href="/demo" class="btn-secondary px-5 py-2.5 text-base" data-testid="home-demo">{t('home.demo')}</a>{/if}
+      <a href="/new" class="btn-primary px-5 py-2.5 text-base max-sm:w-full">{t('home.create')}</a>
+      {#if demo}<a href="/demo" class="btn-secondary px-5 py-2.5 text-base max-sm:w-full" data-testid="home-demo">{t('home.demo')}</a>{/if}
     </div>
     {#if demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('home.demoHint')}</p>{/if}
 
@@ -51,7 +51,7 @@
   <section class="card self-start">
     <h2 class="text-lg font-semibold">{t('home.haveLink')}</h2>
     <form class="mt-3 flex gap-2" onsubmit={openLink}>
-      <input class="input" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
+      <input class="input min-w-0 flex-1" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
       <button class="btn-secondary">{t('home.open')}</button>
     </form>
     {#if linkError}<p class="mt-2 text-sm text-red-700 dark:text-red-400">{t('home.badLink')}</p>{/if}

@@ -219,7 +219,7 @@
     {/if}
   </div>
   {#snippet footer()}
-    {#if check}<span class="mr-auto self-center text-sm text-neutral-500">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
+    {#if check}<span class="mr-auto self-center text-sm max-sm:basis-full text-neutral-500">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
     <button type="button" class="btn-secondary" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
     <button type="button" class="btn-primary" disabled={busy || !plan || !check || check.errors.length > 0} onclick={() => plan && onapply(plan, { append: !replaceable || append })}>
       {t('import.applyCount', { n: check?.options ?? 0 })}
