@@ -1,19 +1,17 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
   let { profile, unmatched, unranked, total }: { profile: number[]; unmatched: number; unranked: number; total: number } = $props();
-  // Sequential: darker = better choice.
+  // Traffic-light scale in muted tones that sit with the petrol brand and paper background: green = good, red = no place.
   const colors = [
-    'bg-brand-800 dark:bg-brand-200',
-    'bg-brand-600 dark:bg-brand-300',
-    'bg-brand-400 dark:bg-brand-400',
-    'bg-brand-300 dark:bg-brand-500',
-    'bg-brand-200 dark:bg-brand-600',
-    'bg-brand-100 dark:bg-brand-700',
+    'bg-[#2e7d57] dark:bg-[#3f9a6c]', // 1st choice
+    'bg-[#93c79f]', // 2nd
+    'bg-[#e6c75c]', // 3rd
+    'bg-[#e39a4f]', // 4th and later
   ];
   const segments = $derived([
     ...profile.map((n, i) => ({ n, cls: colors[Math.min(i, colors.length - 1)]!, label: t('matching.choiceN', { n: i + 1 }) })),
-    { n: unranked, cls: 'bg-amber-500', label: t('matching.unranked') },
-    { n: unmatched, cls: 'bg-neutral-400 dark:bg-neutral-600', label: t('matching.unmatched') },
+    { n: unranked, cls: 'bg-[#c96a3d]', label: t('matching.unranked') },
+    { n: unmatched, cls: 'bg-[#b8423a] dark:bg-[#c9544a]', label: t('matching.unmatched') },
   ].filter((s) => s.n > 0));
 </script>
 

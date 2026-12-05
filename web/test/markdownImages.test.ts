@@ -13,6 +13,10 @@ import {
   replacePlaceholder,
   replaceUrls,
   uuidFromUrl,
+  embeddedUuids,
+  removeImages,
+  stripFileLinks,
+  withoutEmbedded,
 } from '../src/lib/markdownImages';
 import { fitSize, needsCompression, pickSmaller, renameForType } from '../src/lib/imageCompress';
 
@@ -103,5 +107,23 @@ describe('markdown images', () => {
     expect(pickSmaller({ size: 10 }, null)).toEqual({ size: 10 });
     expect(renameForType('bild-1.png', 'image/webp')).toBe('bild-1.webp');
     expect(renameForType('Plan', 'image/jpeg')).toBe('Plan.jpg');
+  });
+  it('removes images by URL and finds embedded files', () => {
+    const md = 'Intro\n![A](blob:http://x/1)\nmid ![B](blob:http://x/2) end\n![C](/api/files/123e4567-e89b-42d3-a456-426614174000)';
+    expect(removeImages(md, ['blob:http://x/1', 'blob:http://x/2'])).toBe('Intro\nmid  end\n![C](/api/files/123e4567-e89b-42d3-a456-426614174000)');
+    expect(removeImages('![a.b](blob:x?y=1)', ['blob:x?y=1'])).toBe('');
+    expect([...embeddedUuids(md, null, '[doc](/api/files/AAAAAAAA-e89b-42d3-a456-426614174000)')]).toEqual([
+      '123e4567-e89b-42d3-a456-426614174000',
+      'aaaaaaaa-e89b-42d3-a456-426614174000',
+    ]);
+    const files = [{ uuid: '123e4567-e89b-42d3-a456-426614174000' }, { uuid: 'other' }];
+    expect(withoutEmbedded(files, md)).toEqual([{ uuid: 'other' }]);
+    expect(withoutEmbedded(files)).toBe(files);
+  });
+  it('strips links to uploaded files from text that leaves the survey', () => {
+    const u = '123e4567-e89b-42d3-a456-426614174000';
+    expect(stripFileLinks(`Intro\n![Plan](/api/files/${u})\nSee [the brief](/api/files/${u}) and ![ext](https://x/y.png).`)).toBe(
+      'Intro\nSee the brief and ![ext](https://x/y.png).',
+    );
   });
 });

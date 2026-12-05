@@ -3,18 +3,21 @@
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
-  import { answersTable, answersText, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
+  import { answersTable, answersText, demandStats, demandTable, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
   import { downloadText, formatDate, runPool } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
   import AnswerImportDialog from '../AnswerImportDialog.svelte';
   import ExportMenu from '../ExportMenu.svelte';
   import Modal from '../Modal.svelte';
+  import InfoTip from '../InfoTip.svelte';
   import RankingEditor from '../RankingEditor.svelte';
   import DemandTable from './DemandTable.svelte';
 
   let { data }: { data: AdminData } = $props();
   const survey = $derived(data.survey!);
   const subs = $derived(data.subs);
+  /** The demo survey: answers can be opened, filtered and exported, not changed. */
+  const ro = $derived(survey.demo);
 
   type Filter = 'all' | 'unlocked' | 'admin' | 'comment';
   type SortKey = 'name' | 'first' | 'count' | 'date';
@@ -148,6 +151,11 @@
     { label: t('export.answersTsv'), onclick: () => exportAs('tsv', false) },
     { label: t('export.answersTxt'), onclick: () => exportAs('txt', false) },
     ...(picked.length ? [{ label: t('export.selectedOnly', { n: picked.length }), onclick: () => exportAs('csv', true) }] : []),
+    {
+      label: t('export.demandCsv'),
+      onclick: () =>
+        downloadText(`${fileStem(survey.title)}-demand.csv`, toDelimited(demandTable(demandStats(subs, activeProjects), t, survey.maxRank), 'csv'), mimeOf('csv')),
+    },
   ]);
 
   const th = 'px-3 py-2.5 font-medium whitespace-nowrap';
@@ -164,25 +172,27 @@
     </select>
     <span class="text-sm text-neutral-500 tabular-nums">{filtered.length === subs.length ? t('admin.submissionsCount', { n: subs.length }) : t('subs.showing', { shown: filtered.length, total: subs.length })}</span>
     <div class="ml-auto flex flex-wrap gap-2">
-      <button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>
+      {#if !ro}<button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>{/if}
       <ExportMenu items={exportItems} />
-      <button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>
+      {#if !ro}<button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>{/if}
     </div>
   </div>
 
   {#if picked.length}
     <div class="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md border border-brand-300 bg-brand-50 px-3 py-2 text-sm shadow-sm dark:border-brand-800 dark:bg-brand-950">
       <span class="font-medium">{t('subs.selected', { n: picked.length })}</span>
-      <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('lock')}>{t('subs.lock')}</button>
-      <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('unlock')}>{t('subs.unlock')}</button>
-      <button class="btn-secondary btn-sm text-red-700 dark:text-red-400" disabled={act.busy} onclick={() => bulk('delete')}>{t('common.delete')}</button>
+      {#if !ro}
+        <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('lock')}>{t('subs.lock')}</button>
+        <button class="btn-secondary btn-sm" disabled={act.busy} onclick={() => bulk('unlock')}>{t('subs.unlock')}</button>
+        <button class="btn-secondary btn-sm text-red-700 dark:text-red-400" disabled={act.busy} onclick={() => bulk('delete')}>{t('common.delete')}</button>
+      {/if}
       {#if progress}<span role="status" class="text-neutral-600 dark:text-neutral-300">{progress}</span>{/if}
       <button class="btn-ghost btn-sm ml-auto" onclick={() => (selected = new Set())}>{t('subs.clearSelection')}</button>
     </div>
   {/if}
   {#if act.error && !editOpen}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <div class="card overflow-x-auto !p-0">
+  <div class="sheet overflow-x-auto">
     <table class="w-full text-left text-sm">
       <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
         <tr>
@@ -228,19 +238,19 @@
       <button class="btn-secondary" onclick={() => (limit += PAGE)}>{t('subs.showMore')} ({t('subs.showing', { shown: shown.length, total: sorted.length })})</button>
     </div>
   {/if}
-  <p class="hint">{t('subs.lockHint')}</p>
+  <p class="hint flex items-center gap-1.5">{t('subs.lockHint')} <InfoTip label={t('help.locked')} text={t('help.lockedText')} /></p>
 
   {#if subs.length}
-    <details class="card">
-      <summary class="cursor-pointer font-semibold">{t('demand.title')}</summary>
+    <details class="mt-4">
+      <summary class="link cursor-pointer no-underline">{t('demand.title')}</summary>
       <p class="hint mb-3">{t('demand.hint')}</p>
       <DemandTable {subs} projects={survey.projects} ranks={Math.min(survey.maxRank, 5)} />
     </details>
   {/if}
 </div>
 
-<Modal bind:open={editOpen} title={editing.id === null ? t('subs.add') : t('subs.edit')} wide>
-  <div class="space-y-4">
+<Modal bind:open={editOpen} title={editing.id === null ? t('subs.add') : ro ? editing.name : t('subs.edit')} wide>
+  <fieldset class="space-y-4" disabled={ro}>
     <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <div>
         <label class="label" for="sn">{t('student.name')}</label>
@@ -250,17 +260,17 @@
         <label class="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" bind:checked={editing.locked} /> {t('subs.locked')}</label>
       {/if}
     </div>
-    <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} />
+    <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} />
     <div>
       <label class="label" for="sc">{t('student.comment')}</label>
       <textarea id="sc" class="input" rows="2" bind:value={editing.comment} maxlength="2000"></textarea>
     </div>
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
-  </div>
+  </fieldset>
   {#snippet footer()}
-    {#if editing.id !== null}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
-    <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={act.busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>
+    {#if editing.id !== null && !ro}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
+    <button class="btn-secondary" onclick={() => (editOpen = false)}>{ro ? t('common.close') : t('common.cancel')}</button>
+    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

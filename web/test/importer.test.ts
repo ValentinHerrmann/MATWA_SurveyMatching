@@ -232,4 +232,17 @@ describe('importIntoSurvey', () => {
       ['o.pdf', { visibility: 'survey_page', projectId: null }],
     ]);
   });
+  it('drops links to uploaded files of the exporting survey', () => {
+    const u = '123e4567-e89b-42d3-a456-426614174000';
+    const p = plan({
+      'survey.json': JSON.stringify({
+        version: 1,
+        survey: { title: 'T', descriptionMd: `Intro ![a](/api/files/${u})` },
+        options: [{ title: 'A', descriptionMd: `See [brief](/api/files/${u})` }],
+        surveyFiles: [],
+      }),
+    });
+    expect(p.options[0]!.descriptionMd).toBe('See brief');
+    expect(p.survey?.descriptionMd).toBe('Intro ');
+  });
 });

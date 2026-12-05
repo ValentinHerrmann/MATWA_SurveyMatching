@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { stripFileLinks } from './markdownImages';
 import {
   CsvImportError,
   MAX_CAPACITY,
@@ -156,7 +157,8 @@ function fromManifest(
   const capacity = manifest.defaults?.capacity ?? 1;
   const options = manifest.options.map((o) => ({
     title: o.title,
-    descriptionMd: o.descriptionMd ?? '',
+    // Links to files of the survey it was exported from would be dead here.
+    descriptionMd: stripFileLinks(o.descriptionMd ?? ''),
     capacity: o.capacity ?? capacity,
     include: true,
     files: (o.files ?? []).flatMap(resolve),
@@ -169,7 +171,7 @@ function fromManifest(
     options,
     surveyFiles,
     visibility: manifest.defaults?.visibility ?? 'both',
-    survey: manifest.survey,
+    survey: manifest.survey?.descriptionMd ? { ...manifest.survey, descriptionMd: stripFileLinks(manifest.survey.descriptionMd) } : manifest.survey,
     surveyTitle: manifest.survey?.title || undefined,
   };
 }
@@ -255,7 +257,7 @@ export function planFromZip(files: Map<string, Uint8Array>, root?: string, layou
       const descPath = ps.find((p) => p === `${dir}/${baseName(p)}` && DESCRIPTION_FILES.includes(baseName(p).toLowerCase()));
       return {
         title: dir.replace(/_/g, ' ').trim().slice(0, 200) || dir,
-        descriptionMd: descPath ? decodeText(files.get(descPath)!).slice(0, 20_000) : '',
+        descriptionMd: descPath ? stripFileLinks(decodeText(files.get(descPath)!)).slice(0, 20_000) : '',
         capacity: 1,
         include: true,
         files: ps.filter((p) => p !== descPath).map((p) => makeFile(p, files.get(p)!)),

@@ -4,6 +4,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { maxExpiryDate, randomCode, type SurveyForm } from '$lib/surveyForm';
   import Markdown from './Markdown.svelte';
+  import InfoTip from './InfoTip.svelte';
   import MarkdownTextarea from './MarkdownTextarea.svelte';
 
   /** The basics / rules / access sections, shared by "New survey" (mode create) and Settings (mode edit). */
@@ -31,15 +32,15 @@
   const tzList = timezones();
 </script>
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.basics')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.basics')}</h2></div>
   <div>
     <label class="label" for="sf-title">{t('field.title')}</label>
     <input id="sf-title" class="input" bind:value={f.title} required maxlength="200" aria-invalid={invalid('title')} />
   </div>
   <div>
     <div class="flex items-center justify-between">
-      <label class="label" for="sf-desc">{t('field.description')}</label>
+      <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="sf-desc">{t('field.description')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
       <button type="button" class="btn-ghost btn-sm" onclick={() => (preview = !preview)}>{preview ? t('common.edit') : t('common.preview')}</button>
     </div>
     {#if preview}<Markdown source={f.descriptionMd || '—'} />{/if}
@@ -53,8 +54,8 @@
 
 {@render afterBasics?.()}
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.rules')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.rules')}</h2></div>
   <div class="grid gap-4 sm:grid-cols-2">
     <div>
       <label class="label" for="sf-min">{t('field.minRank')}</label>
@@ -65,11 +66,11 @@
       <input id="sf-max" type="number" class="input" min="1" max="200" bind:value={f.maxRank} aria-invalid={invalid('maxRank')} />
     </div>
   </div>
-  <p class="hint">{mode === 'create' ? t('field.rankHint', { n: projectCount }) : t('settings.rankChangeHint')}</p>
+  <p class="hint flex items-center gap-1.5">{mode === 'create' ? t('field.rankHint', { n: projectCount }) : t('settings.rankChangeHint')} <InfoTip label={t('help.ranks')} text={t('help.ranksText')} /></p>
   <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4" bind:checked={f.commentEnabled} /> {t('field.commentEnabled')}</label>
   <div class="grid gap-4 sm:grid-cols-2">
     <div>
-      <label class="label" for="sf-deadline">{t('field.deadline')}</label>
+      <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="sf-deadline">{t('field.deadline')}</label><InfoTip label={t('help.deadline')} text={t('help.deadlineText')} /></span>
       <div class="flex gap-2">
         <input id="sf-deadline" type="datetime-local" class="input" bind:value={f.deadline} aria-invalid={invalid('closesAt')} />
         {#if f.deadline}<button type="button" class="btn-ghost btn-sm" onclick={() => (f.deadline = '')} aria-label={t('common.remove')}>✕</button>{/if}
@@ -90,14 +91,14 @@
   </div>
 </section>
 
-<section class="card space-y-4">
-  <h2 class="font-semibold">{t('create.access')}</h2>
+<section class="space-y-4">
+  <div class="section-head"><h2 class="section-title">{t('create.access')}</h2></div>
   {@render codeField('accessCode', t('field.accessCode'), mode === 'create' ? t('field.accessCodeHint') : t('settings.codeChangeHint'))}
   <fieldset>
-    <legend class="label">{t('field.resultsMode')}</legend>
+    <legend class="label flex items-center gap-1.5">{t('field.resultsMode')} <InfoTip label={t('help.resultsMode')} text={t('help.resultsModeText')} /></legend>
     <div class="grid gap-2 sm:grid-cols-3">
       {#each ['code', 'public', 'private'] as const as m (m)}
-        <label class="flex cursor-pointer items-start gap-2 rounded border p-3 text-sm {f.resultsMode === m ? 'border-brand-700 dark:border-brand-400 bg-brand-50 dark:bg-brand-950/40' : 'border-neutral-200 dark:border-neutral-800'}">
+        <label class="flex cursor-pointer items-start gap-2 rounded border bg-white p-3 text-sm dark:bg-neutral-900 {f.resultsMode === m ? 'border-brand-700 dark:border-brand-400' : 'border-neutral-200 dark:border-neutral-800'}">
           <input type="radio" name="sf-rm" value={m} bind:group={f.resultsMode} class="mt-0.5" />
           <span><span class="font-medium">{t(`resultsMode.${m}`)}</span><br /><span class="text-xs text-neutral-500">{t(`resultsMode.${m}.hint`)}</span></span>
         </label>
@@ -109,7 +110,10 @@
 
 {#snippet codeField(key: 'accessCode' | 'resultsCode', label: string, hint?: string)}
   <div>
-    <label class="label" for="sf-{key}">{label}</label>
+    <span class="mb-1 flex items-center gap-1.5">
+      <label class="label !mb-0" for="sf-{key}">{label}</label>
+      {#if key === 'accessCode'}<InfoTip label={t('help.accessCode')} text={t('help.accessCodeText')} />{/if}
+    </span>
     <div class="flex gap-2">
       <input id="sf-{key}" class="input font-mono" bind:value={f[key]} minlength="6" maxlength="64" aria-invalid={invalid(key)} />
       <button type="button" class="btn-secondary" onclick={() => (f[key] = randomCode())}>{t('common.generate')}</button>

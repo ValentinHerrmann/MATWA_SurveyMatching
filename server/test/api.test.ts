@@ -411,7 +411,11 @@ describe('survey lifecycle', () => {
     const r = await admin.post(`/api/admin/${slug}/transition`, { to: 'open' });
     expect(r.status).toBe(409);
     expect((await json(r)).error.details.reason).toBe('no_projects');
-    expect((await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' })).status).toBe(409);
+    // A draft may be closed directly (answers imported, never opened); closing twice is refused.
+    expect((await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' })).status).toBe(200);
+    const again = await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' });
+    expect(again.status).toBe(409);
+    expect((await json(again)).error.details.reason).toBe('not_open');
   });
 
   it('SPA fallback is not served for unknown API routes', async () => {

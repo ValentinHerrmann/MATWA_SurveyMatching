@@ -1,6 +1,15 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import type { PublicConfigDto } from '@matwa/shared';
+  import { api } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
+
+  /** Whether the server offers the read-only demo survey. */
+  let demo = $state(false);
+  onMount(() => {
+    api.get<PublicConfigDto>('/api/config').then((c) => (demo = c.demo), () => {});
+  });
 
   let link = $state('');
   let linkError = $state(false);
@@ -23,9 +32,11 @@
   <section class="card">
     <h1 class="text-3xl font-semibold text-neutral-900 sm:text-4xl dark:text-white">{t('home.title')}</h1>
     <p class="mt-4 max-w-prose text-base text-neutral-600 dark:text-neutral-400">{t('home.subtitle')}</p>
-    <div class="mt-6">
+    <div class="mt-6 flex flex-wrap items-center gap-3">
       <a href="/new" class="btn-primary px-5 py-2.5 text-base">{t('home.create')}</a>
+      {#if demo}<a href="/demo" class="btn-secondary px-5 py-2.5 text-base" data-testid="home-demo">{t('home.demo')}</a>{/if}
     </div>
+    {#if demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('home.demoHint')}</p>{/if}
 
     <ol class="mt-10 grid border-t border-neutral-200 sm:grid-cols-3 dark:border-neutral-800">
       {#each ['home.step1', 'home.step2', 'home.step3'] as const as key, i (key)}

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import type { AdminSurveyDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
-  import { api, ApiError, uploadImage } from '$lib/api';
+  import { api, ApiError } from '$lib/api';
+  import { ImageSession } from '$lib/imageSession';
   import { downloadText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
@@ -16,8 +17,16 @@
 
   // Local editable copy of the loaded survey; re-initialised after saving or resetting.
   let f = $state(untrack(() => surveyFormFrom(survey)));
+  // The revision the form was loaded from: the admin page reloads in the background, so `survey.rev` may be newer.
+  let baseRev = untrack(() => survey.rev);
   // Images still uploading into the description: saving now would store their placeholders.
   let uploading = $state(false);
+  // Pasted images are uploaded right away; those the saved description does not use are deleted again.
+  const images = new ImageSession(untrack(() => survey.slug));
+  const dropUnused = async (keep: string) => {
+    if (await images.drop(keep)) await reload();
+  };
+  onDestroy(() => void dropUnused(survey.descriptionMd));
   let saved = $state(false);
   let rotated = $state<{ adminToken: string; pin: string } | null>(null);
   let rekeyed = $state(false);
@@ -40,9 +49,11 @@
     }
     saved = await act.run(
       async () => {
-        await api.patch(`/api/admin/${survey.slug}`, { rev: survey.rev, ...payload });
+        await api.patch(`/api/admin/${survey.slug}`, { rev: baseRev, ...payload });
         await reload();
         f = surveyFormFrom(survey);
+        baseRev = survey.rev;
+        await dropUnused(survey.descriptionMd);
       },
       (e) =>
         e instanceof ApiError && e.code === 'VALIDATION' && Array.isArray(e.details)
@@ -53,7 +64,9 @@
 
   async function reset() {
     await reload();
+    await dropUnused(survey.descriptionMd);
     f = surveyFormFrom(survey);
+    baseRev = survey.rev;
     act.error = null;
   }
 
@@ -77,21 +90,25 @@
   }
 </script>
 
-<div class="space-y-6">
-  <form class="space-y-6" onsubmit={save}>
-    <div class="grid items-start gap-6 lg:grid-cols-2">
-      <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={(file) => uploadImage(survey.slug, file)} />
-    </div>
+<div class="max-w-3xl space-y-10">
+  {#if survey.demo}<p class="alert-info">{t('demo.settingsReadonly')}</p>{/if}
+  <form class="space-y-10" onsubmit={save}>
+    <!-- The demo survey shows its settings, but they cannot be changed. -->
+    <fieldset class="contents" disabled={survey.demo}>
+      <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={images.upload} />
+    </fieldset>
+    {#if !survey.demo}
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
       <button class="btn-primary" disabled={act.busy || uploading || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
+    {/if}
   </form>
 
-  <section class="card space-y-3">
-    <h2 class="font-semibold">{t('settings.credentials')}</h2>
+  <section class="space-y-3">
+    <div class="section-head"><h2 class="section-title">{t('settings.credentials')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rotateHint')}</p>
     {#if rotated}
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
@@ -106,17 +123,17 @@
         >{t('create.downloadTxt')}</button
       >
     {:else}
-      <button class="btn-secondary" disabled={act.busy} onclick={rotate}>{t('settings.rotate')}</button>
+      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rotate}>{t('settings.rotate')}</button>
       <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rekeyHint')}</p>
       {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
-      <button class="btn-secondary" disabled={act.busy} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
+      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
     {/if}
   </section>
 
-  <section class="card space-y-3 border-red-200 dark:border-red-900">
-    <h2 class="font-semibold text-red-700 dark:text-red-400">{t('settings.danger')}</h2>
+  <section class="space-y-3">
+    <div class="section-head !border-red-300 dark:!border-red-900"><h2 class="section-title !text-red-700 dark:!text-red-400">{t('settings.danger')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
-    <button class="btn-danger" onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
+    <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
   </section>
 </div>
 

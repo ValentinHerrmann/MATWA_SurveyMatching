@@ -5,6 +5,7 @@
  */
 import type { AdminSurveyDto, AllocationDto, ImportManifest, ProjectDto, SubmissionDto } from '@matwa/shared';
 import type { MessageKey } from './i18n/index.svelte';
+import { stripFileLinks } from './markdownImages';
 
 export type TableFormat = 'csv' | 'tsv';
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -163,21 +164,28 @@ export function allocationByProjectTable(lines: AllocationLine[], projects: Proj
   ];
 }
 
-interface Group {
+export interface AllocationGroup {
+  /** null = the people without a place. */
+  projectId: number | null;
   title: string | null;
   capacity: number | null;
-  names: string[];
+  people: { name: string; rank: number | null }[];
 }
 
-function groupByProject(lines: AllocationLine[], projects: ProjectDto[]): Group[] {
+/** One group per option (in survey order, withdrawn ones only if used), then the people without a place. */
+export function allocationGroups(lines: AllocationLine[], projects: ProjectDto[]): AllocationGroup[] {
   const used = new Set(lines.map((l) => l.projectId));
-  const groups: Group[] = projects
+  const pick = (pid: number | null) => lines.filter((l) => l.projectId === pid).map((l) => ({ name: l.name, rank: l.rank }));
+  const groups: AllocationGroup[] = projects
     .filter((p) => !p.withdrawn || used.has(p.id))
-    .map((p) => ({ title: p.title, capacity: p.capacity, names: lines.filter((l) => l.projectId === p.id).map((l) => l.name) }));
-  const unmatched = lines.filter((l) => l.projectId === null).map((l) => l.name);
-  if (unmatched.length) groups.push({ title: null, capacity: null, names: unmatched });
+    .map((p) => ({ projectId: p.id, title: p.title, capacity: p.capacity, people: pick(p.id) }));
+  const unmatched = pick(null);
+  if (unmatched.length) groups.push({ projectId: null, title: null, capacity: null, people: unmatched });
   return groups;
 }
+
+const groupByProject = (lines: AllocationLine[], projects: ProjectDto[]) =>
+  allocationGroups(lines, projects).map((g) => ({ ...g, names: g.people.map((x) => x.name) }));
 
 /** Project headings with their students: ready to paste into an e-mail or print. */
 export function allocationText(title: string, lines: AllocationLine[], projects: ProjectDto[], t: Translate): string {
@@ -197,20 +205,21 @@ export function allocationText(title: string, lines: AllocationLine[], projects:
 
 /** `options.csv` in the format the project import reads (title;description;capacity). */
 export function optionsCsv(projects: ProjectDto[]): string {
-  const rows = [['title', 'description', 'capacity'], ...projects.filter((p) => !p.withdrawn).map((p) => [p.title, p.descriptionMd, String(p.capacity)])];
+  const rows = [['title', 'description', 'capacity'], ...projects.filter((p) => !p.withdrawn).map((p) => [p.title, stripFileLinks(p.descriptionMd), String(p.capacity)])];
   return toDelimited(rows, 'csv');
 }
 
 /**
  * `survey.json` for the project import: settings and projects, to set up a similar survey. Dates, codes and files are
- * left out on purpose (dates would be in the past, codes are secrets, files are not part of a text export).
+ * left out on purpose (dates would be in the past, codes are secrets, files are not part of a text export);
+ * links to uploaded files in the descriptions are removed too, they only work in this survey.
  */
 export function surveyManifest(survey: AdminSurveyDto): ImportManifest {
   return {
     version: 1,
     survey: {
       title: survey.title,
-      descriptionMd: survey.descriptionMd,
+      descriptionMd: stripFileLinks(survey.descriptionMd),
       minRank: survey.minRank,
       maxRank: survey.maxRank,
       commentEnabled: survey.commentEnabled,
@@ -219,7 +228,7 @@ export function surveyManifest(survey: AdminSurveyDto): ImportManifest {
     },
     options: survey.projects
       .filter((p) => !p.withdrawn)
-      .map((p) => ({ title: p.title, capacity: p.capacity, ...(p.descriptionMd ? { descriptionMd: p.descriptionMd } : {}) })),
+      .map((p) => ({ title: p.title, capacity: p.capacity, ...(stripFileLinks(p.descriptionMd) ? { descriptionMd: stripFileLinks(p.descriptionMd) } : {}) })),
     surveyFiles: [],
   };
 }

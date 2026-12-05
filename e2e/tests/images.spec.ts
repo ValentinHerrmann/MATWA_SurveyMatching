@@ -41,13 +41,14 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   await desc.fill('Intro');
   await sendImage(desc, 'paste');
   await expect(desc).toHaveValue(/^Intro\n!\[bild-\d{8}-\d{6}\]\(blob:/);
-  await page.getByRole('textbox', { name: 'Project title' }).fill('Robotics');
+  await page.getByRole('textbox', { name: 'Option title' }).first().fill('Robotics');
+  await page.getByRole('button', { name: '+ Description' }).first().click();
   await sendImage(page.getByRole('textbox', { name: 'Description (optional, Markdown)' }), 'drop', 'Lageplan.png');
   await expect(page.getByRole('textbox', { name: 'Description (optional, Markdown)' })).toHaveValue(/^!\[Lageplan\]\(blob:/);
   await page.getByLabel('Creation key').fill(CREATION_KEY);
   await page.getByRole('button', { name: 'Create survey' }).click();
   await expect(page.getByRole('heading', { name: 'Survey created' })).toBeVisible();
-  await page.getByLabel('I have saved the admin link and PIN.').check();
+  await page.getByLabel('I have saved my access details.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Images' })).toBeVisible();
 
@@ -60,8 +61,8 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   await page.getByRole('button', { name: 'Preview' }).first().click();
   await expectImageLoads(page, page.locator('main'));
 
-  // Project description (admin editor).
-  await page.getByRole('link', { name: /^Projects/ }).first().click();
+  // Option description (admin editor).
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Options/ }).click();
   await page.getByRole('button', { name: 'Robotics', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const projDesc = dialog.getByLabel('Description (optional, Markdown)');
@@ -80,7 +81,7 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await expect(dialog.getByRole('alert')).toContainText('Only images');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.getByText('Close', { exact: true }).click();
 
   // Robustness (same survey: creating surveys is rate-limited per IP).
   await page.getByRole('link', { name: /^Settings/ }).first().click();
@@ -139,17 +140,63 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   expect(uploadedSize).toBeLessThan(original);
   await page.unroute('**/api/admin/*/files');
 
-  // Images of a cancelled project edit are deleted again (they would use up the file quota).
+  // Images of a cancelled option edit are deleted again (they would use up the file quota).
   const count = async () => (await (await page.request.get(`/api/admin/${new URL(page.url()).pathname.split('/')[2]}`)).json()).files.length;
+  const withSettingsImages = await count();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Options/ }).click();
+  // Leaving Settings without saving deletes the three images pasted there (Eins, Zwei and the big one).
+  await expect.poll(count).toBe(withSettingsImages - 3);
   const filesBefore = await count();
-  await page.getByRole('link', { name: /^Projects/ }).first().click();
   await page.getByRole('button', { name: 'Robotics', exact: true }).click();
   const dialog2 = page.getByRole('dialog');
   await sendImage(dialog2.getByLabel('Description (optional, Markdown)'), 'paste', 'Verworfen.png');
   await expect(dialog2.getByLabel('Description (optional, Markdown)')).toHaveValue(/Verworfen\]\(\/api\/files\//);
   expect(await count()).toBe(filesBefore + 1);
-  await dialog2.getByRole('button', { name: 'Cancel' }).click();
+  await dialog2.getByText('Close', { exact: true }).click();
   await expect.poll(count).toBe(filesBefore);
+
+  // An image pasted into a brand-new option belongs to that option and is not listed as a separate attachment.
+  const slug = new URL(page.url()).pathname.split('/')[2];
+  const surveyNow = async () => (await page.request.get(`/api/admin/${slug}`)).json();
+  await page.getByRole('button', { name: /With description and attachments/ }).click();
+  const dialog3 = page.getByRole('dialog');
+  await dialog3.getByLabel('Option title').fill('Mit Bild');
+  const filesBeforeNew = await count();
+  await sendImage(dialog3.getByLabel('Description (optional, Markdown)'), 'paste', 'Neu.png');
+  // Held locally until the option exists: nothing is uploaded yet, but the preview shows it.
+  await expect(dialog3.getByLabel('Description (optional, Markdown)')).toHaveValue(/Neu\]\(blob:/);
+  expect(await count()).toBe(filesBeforeNew);
+  await dialog3.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog3.locator('img[src^="blob:"]')).toBeVisible();
+  await dialog3.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dialog3.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog3).toBeHidden();
+  await expect
+    .poll(async () => {
+      const s = await surveyNow();
+      const opt = s.projects.find((x: { title: string }) => x.title === 'Mit Bild');
+      const uuid = /\/api\/files\/([0-9a-f-]{36})/.exec(opt?.descriptionMd ?? '')?.[1];
+      return s.files.find((f: { uuid: string }) => f.uuid === uuid)?.projectId === opt?.id;
+    })
+    .toBe(true);
+  await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: 'Attach file' })).toBeVisible();
+
+  // Closing a dialog while an image is still being shrunk must not leave the next dialog's Save disabled.
+  await page.getByRole('button', { name: /With description and attachments/ }).click();
+  await sendBigPng(page.getByRole('dialog').getByLabel('Description (optional, Markdown)'));
+  await page.getByRole('dialog').getByText('Cancel', { exact: true }).click();
+  await page.getByRole('button', { name: 'Mit Bild', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await page.getByRole('dialog').getByText('Close', { exact: true }).click();
+
+  // Settings: an image pasted and then discarded with "Reset" is deleted again.
+  await page.getByRole('link', { name: /^Settings/ }).first().click();
+  const filesBeforeReset = await count();
+  await sendImage(page.getByLabel('Description', { exact: true }), 'paste', 'Weg.png');
+  await expect(page.getByLabel('Description', { exact: true })).toHaveValue(/Weg\]\(\/api\/files\//);
+  expect(await count()).toBe(filesBeforeReset + 1);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect.poll(count).toBe(filesBeforeReset);
   expect(errors).toEqual([]);
 });
 

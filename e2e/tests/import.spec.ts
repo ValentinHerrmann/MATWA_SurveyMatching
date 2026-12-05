@@ -15,26 +15,26 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
   });
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Imported survey');
-  await page.getByRole('button', { name: 'Import from ZIP / file' }).click();
+  await page.getByRole('button', { name: 'Import from file' }).click();
   await page.getByLabel('Choose file').setInputFiles({ name: 'artemis.zip', mimeType: 'application/zip', buffer: Buffer.from(artemis) });
   await expect(page.getByText('Plain files detected')).toBeVisible();
-  await page.getByRole('button', { name: 'Apply 2 projects' }).click();
-  await expect(page.getByRole('textbox', { name: 'Project title' })).toHaveCount(2);
-  await expect(page.getByRole('textbox', { name: 'Project title' }).first()).toHaveValue('annamaria');
+  await page.getByRole('button', { name: 'Apply 2 options' }).click();
+  await expect(page.getByRole('textbox', { name: 'Option title' })).toHaveCount(2);
+  await expect(page.getByRole('textbox', { name: 'Option title' }).first()).toHaveValue('annamaria');
   await expect(page.getByText('2 files will be uploaded after the survey is created.')).toBeVisible();
 
   await page.getByLabel('Creation key').fill(CREATION_KEY);
   await page.getByRole('button', { name: 'Create survey' }).click();
   await expect(page.getByText('All 2 files were uploaded.')).toBeVisible();
-  await page.getByLabel('I have saved the admin link and PIN.').check();
+  await page.getByLabel('I have saved my access details.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
 
   const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /^Projects/ }).click();
-  /** Files column of a project's row in the projects table. */
+  await nav.getByRole('link', { name: /Options/ }).click();
+  /** Attachments column of an option's row in the options table. */
   const files = (title: string) => page.getByRole('row').filter({ hasText: title }).getByRole('cell').nth(3);
-  await expect(files('annamaria')).toHaveText('1');
-  await expect(files('nilssamuel')).toHaveText('1');
+  await expect(files('annamaria')).toHaveText('Files: 1');
+  await expect(files('nilssamuel')).toHaveText('Files: 1');
 
   // Moodle: folder ZIP, one option per subfolder, added to the existing survey.
   const moodle = zipSync({
@@ -43,12 +43,12 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
     'Themen/Topic D/a.pdf': PDF,
     'Themen/Topic D/b.pdf': PDF,
   });
-  await page.getByRole('button', { name: 'Import from ZIP / file' }).click();
+  await page.getByRole('button', { name: 'Import from file' }).click();
   await page.getByLabel('Choose file').setInputFiles({ name: 'moodle.zip', mimeType: 'application/zip', buffer: Buffer.from(moodle) });
   await expect(page.getByText('Folder structure detected')).toBeVisible();
-  await page.getByRole('button', { name: 'Apply 2 projects' }).click();
+  await page.getByRole('button', { name: 'Apply 2 options' }).click();
   await expect(page.getByRole('button', { name: 'Topic D', exact: true })).toBeVisible();
-  await expect(files('Topic D')).toHaveText('2');
-  await expect(files('Topic C')).toHaveText('1');
+  await expect(files('Topic D')).toHaveText('Files: 2');
+  await expect(files('Topic C')).toHaveText('Files: 1');
   expect(errors).toEqual([]);
 });

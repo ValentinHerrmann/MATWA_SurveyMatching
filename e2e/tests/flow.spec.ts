@@ -41,23 +41,46 @@ interface Created {
   resultsPath: string;
 }
 
-async function createSurvey(page: Page, title: string, projects: [string, number][]): Promise<Created> {
+/** The form starts with three empty option rows; more are added as needed, empty ones are ignored. */
+export async function fillOptions(page: Page, options: [string, number][]) {
+  for (let i = 0; i < options.length; i++) {
+    if (i >= 3) await page.getByRole('button', { name: '+ Add option' }).click();
+    await page.getByRole('textbox', { name: 'Option title' }).nth(i).fill(options[i]![0]);
+    await page.getByRole('spinbutton').nth(i).fill(String(options[i]![1]));
+  }
+}
+
+async function createSurvey(
+  page: Page,
+  title: string,
+  projects: [string, number][],
+  attach?: { option: number; name: string; text: string },
+): Promise<Created> {
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByLabel('Description', { exact: true }).fill('Rank the **projects** you like.\n\n- one\n- two');
-  for (let i = 0; i < projects.length; i++) {
-    if (i > 0) await page.getByRole('button', { name: '+ Add project' }).click();
-    await page.getByRole('textbox', { name: 'Project title' }).nth(i).fill(projects[i]![0]);
-    await page.getByRole('spinbutton').nth(i).fill(String(projects[i]![1]));
+  await expect(page.getByRole('textbox', { name: 'Option title' })).toHaveCount(3);
+  // Details that need explaining are behind an (i): Markdown, for example.
+  await page.getByRole('button', { name: 'What is Markdown?' }).first().click();
+  await expect(page.getByRole('note')).toContainText('**bold**');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('note')).toHaveCount(0);
+  await fillOptions(page, projects);
+  if (attach) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '+ Attach file' }).nth(attach.option).click()]);
+    await chooser.setFiles({ name: attach.name, mimeType: 'text/markdown', buffer: Buffer.from(attach.text) });
+    await expect(page.getByText(attach.name)).toBeVisible();
   }
   await page.getByLabel('Minimum number of choices').fill('1');
   await page.getByLabel('Maximum number of choices').fill('2');
-  const accessCode = await page.getByLabel('Access code').inputValue();
+  const accessCode = await page.getByLabel('Access code', { exact: true }).inputValue();
   const resultsCode = await page.getByLabel('Results code').inputValue();
   await page.getByLabel('Creation key').fill(CREATION_KEY);
   await shot(page, 'create-form');
   await page.getByRole('button', { name: 'Create survey' }).click();
   await expect(page.getByRole('heading', { name: 'Survey created' })).toBeVisible();
+  if (attach) await expect(page.getByText('All 1 files were uploaded.')).toBeVisible();
+  await page.getByText('Show link and PIN separately').click();
   await page.getByRole('button', { name: 'Show' }).first().click();
   await page.getByRole('button', { name: 'Show' }).first().click();
   await page.getByRole('button', { name: 'Show' }).first().click();
@@ -89,7 +112,7 @@ async function studentSubmit(browser: Browser, c: Created, name: string, picks: 
   await page.getByRole('button', { name: 'Review & submit' }).click();
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   const thanks = page.getByText(`Thank you, ${name.trim()}!`);
-  const taken = page.getByText('There is already a submission for this name');
+  const taken = page.getByText('There is already an answer for this name');
   await expect(thanks.or(taken)).toBeVisible();
   const ok = await thanks.isVisible();
   expect(errors).toEqual([]);
@@ -97,16 +120,49 @@ async function studentSubmit(browser: Browser, c: Created, name: string, picks: 
   return ok;
 }
 
+/** Builds the MATWA input in the advanced tools and pastes a greedy allocation (first free choice, one place each). */
+async function pasteGreedy(admin: Page, name: string, students: number) {
+  const advanced = admin.getByText('Advanced: MATWA tools');
+  if (!(await admin.getByRole('button', { name: /Build instance|Rebuild/ }).isVisible())) await advanced.click();
+  await admin.getByRole('button', { name: /Build instance|Rebuild/ }).click();
+  const show = admin.getByRole('button', { name: 'Show instance' });
+  await expect(show.or(admin.getByRole('button', { name: 'Hide', exact: true }))).toBeVisible();
+  if (await show.isVisible()) await show.click();
+  await expect(admin.locator('pre').first()).toHaveText(new RegExp(`^${students} 3 1\\n`));
+  const instanceText = (await admin.locator('pre').first().textContent())!;
+  const lines = instanceText.trim().split('\n');
+  const n = Number(lines[0]!.split(' ')[0]);
+  const used = new Set<number>();
+  const out: string[] = [];
+  for (let i = 1; i <= n; i++) {
+    const prefs = lines[i]!.split(':')[1]!.trim().split(/\s+/).map(Number);
+    const p = prefs.find((x) => !used.has(x));
+    if (p === undefined) continue;
+    used.add(p);
+    out.push(`Student ${i} matched with project ${p}, supervised by Lecturer 1`);
+  }
+  await admin.getByRole('button', { name: 'Paste result manually' }).click();
+  await admin.getByLabel('Algorithm').fill(name);
+  await admin.getByRole('dialog').getByRole('textbox').last().fill(out.join('\n'));
+  await admin.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByRole('dialog')).toBeHidden();
+}
+
 test('creator, students, matching (paste fallback), publish and results', async ({ page, browser }) => {
   const errors = watchConsole(page);
-  const c = await createSurvey(page, 'Seminar Winter 2026', [
-    ['Robotics', 1],
-    ['Compilers', 1],
-    ['Databases', 1],
-  ]);
+  const c = await createSurvey(
+    page,
+    'Seminar Winter 2026',
+    [
+      ['Robotics', 1],
+      ['Compilers', 1],
+      ['Databases', 1],
+    ],
+    { option: 0, name: 'robotics.md', text: '# Robotics\n\nBuild a robot.' },
+  );
 
   // The fragment token logs us in via the creation cookie already; the dashboard must not keep the token in the URL.
-  await page.getByLabel('I have saved the admin link and PIN.').check();
+  await page.getByLabel('I have saved my access details.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Seminar Winter 2026' })).toBeVisible();
   await expect(page).not.toHaveURL(/#t=/);
@@ -143,7 +199,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await expect(draft.getByText('This survey is not open yet.')).toBeVisible();
   await draftCtx.close();
 
-  await admin.getByRole('button', { name: 'Open survey' }).click();
+  await admin.getByRole('button', { name: 'Start survey' }).click();
   await expect(admin.getByRole('button', { name: 'Close survey' })).toBeVisible();
   await shot(admin, 'admin-overview');
 
@@ -166,39 +222,59 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Same name modulo case/whitespace is rejected.
   expect(await studentSubmit(browser, c, '  ada   LOVELACE ', ['Databases'])).toBe(false);
 
-  // The submissions section lists both.
+  // Step 2 (collect) lists both answers.
   const nav = admin.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /^Submissions/ }).click();
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
   await expect(admin.getByRole('button', { name: 'Ada Lovelace' })).toBeVisible();
   await expect(admin.getByRole('button', { name: 'Alan Turing' })).toBeVisible();
-  await shot(admin, 'admin-submissions');
+  await shot(admin, 'admin-collect');
 
-  // Close, then match using the paste fallback (deterministic; no external network needed).
-  await nav.getByRole('link', { name: 'Overview' }).click();
-  await admin.getByRole('button', { name: 'Close survey' }).click();
-  await admin.getByRole('button', { name: 'Go to matching' }).click();
-  await admin.getByRole('button', { name: 'Build instance' }).click();
-  await admin.getByRole('button', { name: 'Show instance' }).click();
-  const instanceText = await admin.locator('pre').first().textContent();
-  expect(instanceText).toMatch(/^2 3 1\n/);
-  await admin.getByRole('button', { name: 'Paste result manually' }).click();
-  // Student 1 -> project 1 (Robotics); Student 2 -> project 3 (Databases) or project 2 (Compilers), always within their ranking.
-  const lines = instanceText!.trim().split('\n');
-  const prefs = (i: number) => lines[i]!.split(':')[1]!.trim().split(/\s+/).map(Number);
-  const [s1, s2] = [prefs(1), prefs(2)];
-  const matching = `Student 1 matched with project ${s1[0]}, supervised by Lecturer 1\nStudent 2 matched with project ${s2.find((p) => p !== s1[0])}, supervised by Lecturer 1`;
-  await admin.getByLabel('Algorithm').fill('Hand-made');
-  await admin.getByRole('textbox').last().fill(matching);
-  await admin.getByRole('button', { name: 'Save' }).click();
-  await expect(admin.getByText('1 allocations stored.')).toBeVisible();
-  await shot(admin, 'admin-matching');
-  await admin.getByRole('button', { name: /Compare and publish allocations/ }).click();
-  await expect(admin.getByText('#1 · Hand-made')).toBeVisible();
-  await shot(admin, 'admin-results');
+  // The attachment picked on the creation page arrived with its option.
+  await nav.getByRole('link', { name: /Options/ }).click();
+  await expect(admin.getByRole('row').filter({ hasText: 'Robotics' }).getByRole('button', { name: 'Files: 1' })).toBeVisible();
+  await shot(admin, 'admin-options');
 
+  // An interim allocation while the survey is still open (paste fallback: deterministic, no external network).
+  await nav.getByRole('link', { name: /Allocate/ }).click();
+  await expect(admin.getByText(/The survey is still running/)).toBeVisible();
+  await pasteGreedy(admin, 'Hand-made', 2);
+  // Alternatives are named by what they optimise; the name given when pasting is shown as a detail.
+  const results = admin.getByText(/^Pasted result/);
+  await expect(admin.getByTestId('alloc-origin')).toContainText('Pasted by hand · Hand-made');
+  await expect(results).toHaveCount(1);
+  await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
+
+  // A new answer makes it outdated, but it is kept.
+  expect(await studentSubmit(browser, c, 'Grace Hopper', ['Databases'])).toBe(true);
+  await nav.getByRole('link', { name: /Allocate/ }).click();
+  await expect(admin.getByText(/Outdated: since this calculation, answers have been added or changed \(1\)/)).toBeVisible();
+  await expect(results).toHaveCount(1);
+  await shot(admin, 'admin-allocate-outdated');
+
+  // Recalculate (again by pasting); the new result is recommended.
+  await pasteGreedy(admin, 'Hand-made 2', 3);
+  await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
+  await expect(admin.getByRole('button', { name: /Show 1 more alternatives/ })).toBeVisible();
+  await shot(admin, 'admin-allocate');
+
+  // Both perspectives on the result.
+  await admin.getByRole('button', { name: 'View list' }).first().click();
+  const dialog = admin.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'By option' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('heading', { name: 'Robotics' })).toBeVisible();
+  await expect(dialog.getByText('Grace Hopper')).toBeVisible();
+  await shot(admin, 'admin-allocation-by-option');
+  await dialog.getByRole('button', { name: 'By person' }).click();
+  // The lottery order decides who goes first, but Ada always gets one of her two choices.
+  await expect(dialog.getByRole('row').filter({ hasText: 'Ada Lovelace' }).getByRole('cell').nth(1)).toHaveText(/^(Robotics|Compilers)$/);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // Publishing from an open survey closes it first.
   admin.once('dialog', (d) => d.accept());
-  await admin.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(admin.getByText(/^Published on/)).toBeVisible();
+  await admin.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await expect(admin.getByText(/The allocation has been published since/)).toBeVisible();
+  await expect(admin.getByRole('heading', { name: 'Published allocation' })).toBeVisible();
+  await shot(admin, 'admin-publish');
 
   // Results page requires the results code.
   const resCtx = await browser.newContext({ locale: 'en-US' });
@@ -243,9 +319,9 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
     ['Beta', 2],
     ['Gamma', 2],
   ]);
-  await creator.getByLabel('I have saved the admin link and PIN.').check();
+  await creator.getByLabel('I have saved my access details.').check();
   await creator.getByRole('button', { name: 'Go to dashboard' }).click();
-  await creator.getByRole('button', { name: 'Open survey' }).click();
+  await creator.getByRole('button', { name: 'Start survey' }).click();
   await expect(creator.getByRole('button', { name: 'Close survey' })).toBeVisible();
   await desk.close();
 
@@ -278,9 +354,9 @@ test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser
     ['P1', 1],
     ['P2', 2],
   ]);
-  await page.getByLabel('I have saved the admin link and PIN.').check();
+  await page.getByLabel('I have saved my access details.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
-  await page.getByRole('button', { name: 'Open survey' }).click();
+  await page.getByRole('button', { name: 'Start survey' }).click();
   await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
   for (const [name, picks] of [
     ['Stud One', ['P1', 'P2']],
@@ -289,16 +365,10 @@ test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser
   ] as const) {
     expect(await studentSubmit(browser, c, name, [...picks])).toBe(true);
   }
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Matching/ }).click();
-  await page.getByRole('button', { name: 'Build instance' }).click();
-  await page.getByRole('button', { name: 'Check instance' }).click();
-  await expect(page.getByText('Algorithms', { exact: true })).toBeVisible({ timeout: 60_000 });
-  const n = await page.locator('fieldset input[type=checkbox]').count();
-  expect(n).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Run selected' }).click();
-  await expect(page.getByRole('button', { name: 'Run selected' })).toBeEnabled({ timeout: 240_000 });
-  await expect(page.getByText(/^✓ Done$/)).toHaveCount(n);
-  await expect(page.getByText(`${n} allocations stored.`)).toBeVisible();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Allocate/ }).click();
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await expect(page.getByRole('button', { name: 'Recalculate' })).toBeEnabled({ timeout: 240_000 });
+  await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
   await shot(page, 'admin-matching-live');
   expect(errors).toEqual([]);
 });

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:matws": "MATWS_LIVE=1 vitest run test/matws.live.test.ts",
     "db:fixture": "tsx scripts/make-fixture.ts",
+    "demo:matwa": "tsx scripts/demo-matwa.ts",
     "start": "node dist/index.js",
     "migrations:lock": "tsx scripts/migrations-lock.ts"
   },

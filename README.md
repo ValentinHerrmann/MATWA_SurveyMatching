@@ -97,6 +97,34 @@ as entered by you. The import is a single request (`POST /api/admin/:slug/submis
 
 CSV cells that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheets do not run them as formulas.
 
+## Demo survey
+
+The home page offers **Try the demo** (`/demo`): a filled-in example survey that opens straight in the teacher view,
+marked with a *Demo* banner on every page. It is **read-only**: the server answers every change to it with
+`403 DEMO_READONLY`, and the UI hides or disables the controls that would change something. Visitors can also try the
+student view (the access code is shown); their answer is not saved, but they see the confirmation students get.
+
+It shows as much as one survey can: options with Markdown descriptions, an embedded picture, PDF and Markdown
+attachments, a withdrawn option, survey files with each visibility, 28 answers (with comments, some imported from paper
+forms, two unlocked), and six allocations. The rankings are realistic (at most half of the class can get its first
+choice) and built so that MATWA's algorithms disagree without a clear winner: *Greedy* (recommended) gives the most
+first choices (14 of 28) but sends three students to their 4th choice, *Generous* sends nobody below a 3rd choice but
+gives only 12 first choices, *Cost-optimal* lies in between, the lottery-based *Stable* algorithms leave three students
+without a place, and a manual adjustment of the Greedy result moves two students by hand.
+
+On the Allocate page, results are shown as *alternatives* named by what they optimise ("Most first choices", "Nobody
+far down their list", "Best on average", "Lottery order", "Adjusted by hand"), each with a one-line explanation; the
+MATWA algorithm name is shown as a muted detail for those who know it.
+
+- There is one demo survey per UI language (German and English). The server creates them at startup and renews them a
+  week before their deadline, so the demo always shows a running survey; old ones are deleted. Their credentials are
+  public on purpose (`GET /api/demo?lang=de|en`) and stored in the `meta` table.
+- Wrong PINs and access codes never lock the demo, so nobody can lock other visitors out.
+- `DEMO_SURVEY=false` turns it off and deletes the demo surveys.
+- The content is in `server/src/demo/content.ts`. The MATWA results are stored in `server/src/demo/matwa.json`, so
+  startup does not call MATWA. After changing options, capacities or rankings, run `pnpm --filter ./server run demo:matwa`
+  (calls MATWA) and bump `DEMO_CONTENT_VERSION`; a unit test fails while the stored results do not match the content.
+
 ## Imprint and privacy notice
 
 `/impressum` and `/datenschutz` render the texts in `web/src/lib/legal.ts` (German, binding; English translation).
@@ -116,18 +144,27 @@ server. Student numbers are a seeded random permutation, which acts as a fair lo
 algorithm has to break ties. The lecturer ranks students in that lottery order. MATWA's *Stable*
 algorithms reject a bracketed tie, and the *1-sided* algorithms ignore lecturer preferences anyway.
 
-In the **Matching** tab:
+The dashboard leads the teacher through four numbered steps: **1 Options**, **2 Collect answers**,
+**3 Allocate**, **4 Publish** (plus Files and Settings).
 
-1. **Build instance.** You can also copy or download it, together with a legend of the numbers.
-2. **Check instance.** Pick the algorithms to run, e.g. Greedy, Generous, Cost-optimal, Stable. Each
-   run is saved as an allocation, and the rank profiles are compared side by side.
-3. **Adjust** an allocation by hand if needed. This creates a new allocation; the original is kept.
-4. **Publish.** Close the survey first. The results page shows a frozen snapshot; later edits only
-   appear after you publish again.
+In step **3 Allocate**:
+
+1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
+   This works while the survey is still open (an interim allocation). Each run is saved as a result;
+   the best one (fewest people without a place, then most first choices, …) is marked *Recommended*.
+2. When answers are added or changed afterwards, earlier results are kept but marked **Outdated**,
+   with the number of new or changed answers.
+3. **View list** shows a result by option (who is in each option) or by person. **Adjust** changes it
+   by hand; this creates a new result and keeps the original.
+4. **Publish** (or **Close survey and publish** while it is open). The results page shows a frozen
+   snapshot; later edits only appear after you publish again.
+
+The step-by-step MATWA tools (build/copy/download the instance and its legend, pick algorithms, paste a
+result) are under **Advanced: MATWA tools** on the same page.
 
 > The MATWA web service (`matws.optimalmatching.com`) is not an officially documented public API,
 > and it occasionally returns 502 errors. The app retries automatically. If MATWA is unreachable,
-> use **Copy for MATWA** and run the instance on matwa.optimalmatching.com yourself, then paste the
+> use **Copy for MATWA** (under *Advanced*) and run the instance on matwa.optimalmatching.com yourself, then paste the
 > "Matching" output via **Paste result manually**.
 
 ## Deployment (Cloudflare → Caddy → Docker)

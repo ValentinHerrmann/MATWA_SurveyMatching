@@ -52,6 +52,7 @@ export const ERROR_CODES = [
   'TURNSTILE_FAILED',
   'BAD_ORIGIN',
   'INSTANCE_ERROR',
+  'DEMO_READONLY',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -334,6 +335,8 @@ export interface AdminSurveyDto {
   projects: ProjectDto[];
   files: FileDto[];
   counts: { submissions: number; files: number; fileBytes: number };
+  /** The built-in demo survey: everything can be viewed, nothing can be changed. */
+  demo: boolean;
 }
 
 export interface SubmissionDto {
@@ -387,6 +390,18 @@ export interface PublicConfigDto {
     maxFilesPerSurvey: number;
   };
   version: string;
+  /** The server offers a read-only demo survey (`/demo`). */
+  demo: boolean;
+}
+
+/** Credentials of the read-only demo survey (public on purpose: the server refuses every change to it). */
+export interface DemoInfoDto {
+  slug: string;
+  adminToken: string;
+  pin: string;
+  studentLinkKey: string;
+  accessCode: string;
+  lang: 'de' | 'en';
 }
 
 /**
@@ -405,6 +420,8 @@ export interface StudentSurveyInfoDto {
   resultsAvailable: boolean;
   /** Key for the results link, when results are available and the student link carries its key. */
   resultsLinkKey: string | null;
+  /** Set for the read-only demo survey: its access code, so visitors can try the student view. */
+  demo: { accessCode: string } | null;
 }
 
 export interface ResultsInfoDto {
@@ -434,6 +451,8 @@ export interface StudentSurveyDto {
   commentEnabled: boolean;
   projects: { id: number; title: string; descriptionMd: string; capacity: number; files: FileDto[] }[];
   files: FileDto[];
+  /** The read-only demo survey: answers are not saved. */
+  demo: boolean;
 }
 
 export interface SubmissionReceiptDto {

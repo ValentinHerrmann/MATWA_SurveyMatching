@@ -11,13 +11,13 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Large course');
   for (let i = 0; i < PROJECTS.length; i++) {
-    if (i > 0) await page.getByRole('button', { name: '+ Add project' }).click();
-    await page.getByRole('textbox', { name: 'Project title' }).nth(i).fill(PROJECTS[i]!);
+    if (i >= 3) await page.getByRole('button', { name: '+ Add option' }).click();
+    await page.getByRole('textbox', { name: 'Option title' }).nth(i).fill(PROJECTS[i]!);
     await page.getByRole('spinbutton').nth(i).fill('25');
   }
   await page.getByLabel('Creation key').fill(CREATION_KEY);
   await page.getByRole('button', { name: 'Create survey' }).click();
-  await page.getByLabel('I have saved the admin link and PIN.').check();
+  await page.getByLabel('I have saved my access details.').check();
   await page.getByRole('button', { name: 'Go to dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Large course' })).toBeVisible();
 
@@ -29,8 +29,8 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   }
   rows.push('student 001;;Robotics;;');
   const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /^Submissions/ }).click();
-  await page.getByRole('button', { name: 'Import submissions' }).click();
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await page.getByRole('button', { name: 'Import answers' }).click();
   await page.getByLabel('… or paste rows here').fill(rows.join('\n'));
   await expect(page.getByText('119 will be imported · 0 skipped · 2 with errors')).toBeVisible();
   await page.getByLabel('Physics').selectOption({ label: 'Security' });
@@ -39,8 +39,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(page.getByText('Import finished: 120 new, 0 updated, 0 skipped.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
 
-  await expect(page.getByText('120 submissions').first()).toBeVisible();
-  await expect(nav.getByRole('link', { name: /^Submissions/ })).toContainText('120');
+  await expect(page.getByText('120 answers').first()).toBeVisible();
 
   // Filter, select and unlock in bulk.
   await page.getByLabel('Search …').fill('Student 01');
@@ -49,24 +48,23 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(page.getByText('10 selected', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Unlock', exact: true }).click();
   await expect(page.locator('td .badge', { hasText: 'Unlocked' })).toHaveCount(10);
-  await expect(nav.getByText('10 unlocked')).toBeAttached();
 
   // Export round trip: the CSV export contains every person and re-reads without errors.
   await page.getByLabel('Search …').fill('');
   await page.locator('summary', { hasText: 'Export' }).click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Submissions as CSV (Excel)' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Answers as CSV (Excel)' }).click()]);
   const csv = readFileSync((await download.path())!, 'utf8');
   expect(csv.trim().split(/\r\n/)).toHaveLength(121);
   expect(csv).toContain('Student 007;;Compilers;Databases;Security');
   expect(csv).toContain('Student 008;;Databases;Networks;Robotics');
-  await page.getByRole('button', { name: 'Import submissions' }).click();
+  await page.getByRole('button', { name: 'Import answers' }).click();
   await page.getByLabel('… or paste rows here').fill(csv);
   await expect(page.getByText('0 will be imported · 120 skipped · 0 with errors')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
 
-  // Overview shows the demand table.
-  await nav.getByRole('link', { name: 'Overview' }).click();
-  await expect(page.getByRole('heading', { name: 'Demand per project' })).toBeVisible();
+  // The demand table is one click away below the answers.
+  await page.getByText('How popular is each option?').click();
+  await expect(page.getByRole('button', { name: 'Chosen at all' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

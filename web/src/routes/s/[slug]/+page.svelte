@@ -7,7 +7,9 @@
   import { linkKeyFromHash, linkKeyHeaders } from '$lib/links';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import CodeForm from '$components/CodeForm.svelte';
+  import DemoBanner from '$components/DemoBanner.svelte';
   import FileList from '$components/FileList.svelte';
+  import { withoutEmbedded } from '$lib/markdownImages';
   import Markdown from '$components/Markdown.svelte';
   import Modal from '$components/Modal.svelte';
   import RankingEditor from '$components/RankingEditor.svelte';
@@ -16,6 +18,8 @@
   const slug = $derived(page.params.slug ?? '');
   let info = $state<(StudentSurveyInfoDto & { unlocked: boolean }) | null>(null);
   let survey = $state<StudentSurveyDto | null>(null);
+  // Images embedded in the descriptions are shown there, not again as downloads.
+  const surveyFiles = $derived(survey ? withoutEmbedded(survey.files, survey.descriptionMd, ...survey.projects.map((p) => p.descriptionMd)) : []);
   let notFound = $state(false);
   let busy = $state(false);
   let name = $state('');
@@ -80,6 +84,15 @@
   async function submit() {
     busy = true;
     submitError = null;
+    // The demo saves nothing: show what a student would see after sending.
+    if (survey?.demo) {
+      receipt = { name: name.trim(), ranking: ranking.map((id) => ({ id, title: titleOf(id) })), comment: survey.commentEnabled ? comment.trim() || null : null, submittedAt: Date.now() };
+      confirmOpen = false;
+      busy = false;
+      localStorage.removeItem(draftKey);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     try {
       receipt = await api.post(`/api/s/${slug}/submissions`, { name, ranking, comment: survey?.commentEnabled ? comment : null });
       confirmOpen = false;
@@ -112,19 +125,21 @@
     <p class="mt-2 text-sm text-neutral-500">{t('student.linkInvalidHint')}</p>
   </div>
 {:else if !survey}
+  {#if info.demo}<div class="mx-auto mb-6 max-w-3xl"><DemoBanner view="student" accessCode={info.demo.accessCode} /></div>{/if}
   <div class="card mx-auto max-w-md">
     <div class="mb-3 flex items-center justify-between gap-2">
       <h1 class="text-xl font-semibold">{info.title ?? t('student.protectedTitle')}</h1>
       <StateBadge state={info.effectiveState} />
     </div>
     <!-- Reload the info after unlocking: the results link (with its key) is only handed out to unlocked students. -->
-    <CodeForm endpoint="/api/s/{slug}/unlock" headers={keyHeaders} label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={load} />
+    <CodeForm endpoint="/api/s/{slug}/unlock" headers={keyHeaders} label={t('student.enterCode')} submit={t('student.unlock')} onunlocked={load} initial={info.demo?.accessCode ?? ''} />
   </div>
 {:else if receipt}
   <div class="space-y-4">
+    {#if survey.demo}<DemoBanner view="student" />{/if}
     <div class="alert-success" role="status">
       <h1 class="text-lg font-semibold">{t('student.thanks', { name: receipt.name })}</h1>
-      <p class="mt-1">{t('student.thanksText')}</p>
+      {#if survey.demo}<p class="mt-1" data-testid="demo-not-saved">{t('demo.notSaved')}</p>{:else}<p class="mt-1">{t('student.thanksText')}</p>{/if}
     </div>
     <div class="card">
       <h2 class="font-semibold">{survey.title}</h2>
@@ -136,10 +151,12 @@
       </ol>
       {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
       <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>{t('student.print')}</button>
+      {#if survey.demo}<button class="btn-ghost no-print mt-4 ml-2" onclick={() => (receipt = null)}>{t('demo.again')}</button>{/if}
     </div>
   </div>
 {:else}
   <div class="space-y-6">
+    {#if survey.demo}<DemoBanner view="student" />{/if}
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{survey.title}</h1>
@@ -153,10 +170,10 @@
       {/if}
     </header>
 
-    {#if survey.descriptionMd || survey.files.length}
+    {#if survey.descriptionMd || surveyFiles.length}
       <section class="grid items-start gap-6 xl:grid-cols-[minmax(0,210mm)_minmax(0,1fr)]">
         {#if survey.descriptionMd}<Markdown source={survey.descriptionMd} />{/if}
-        {#if survey.files.length}<div class="card"><FileList files={survey.files} /></div>{/if}
+        {#if surveyFiles.length}<div class="card"><FileList files={surveyFiles} /></div>{/if}
       </section>
     {/if}
 

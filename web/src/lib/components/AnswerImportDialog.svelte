@@ -8,6 +8,7 @@
   import { decodeText } from '$lib/importer';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import Modal from './Modal.svelte';
+  import InfoTip from './InfoTip.svelte';
 
   let {
     open = $bindable(false),
@@ -112,7 +113,7 @@
 <Modal bind:open title={t('aimport.title')} wide>
   <div class="space-y-4">
     {#if done}<p class="alert-success" role="status">{done}</p>{/if}
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('aimport.intro')}</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('aimport.intro')} <InfoTip label={t('help.importAnswers')} text={t('help.importAnswersText')} example={t('help.importAnswersExample')} /></p>
     <div class="flex flex-wrap items-center gap-2">
       <input bind:this={fileInput} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" class="hidden" onchange={pickFile} />
       <button class="btn-secondary" onclick={() => fileInput?.click()}>{t('aimport.file')}</button>

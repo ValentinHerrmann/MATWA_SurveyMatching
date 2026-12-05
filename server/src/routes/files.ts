@@ -257,8 +257,8 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
       'Content-Length': String(row.size),
       'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', f.filename),
       'X-Content-Type-Options': 'nosniff',
-      // A uuid's content never changes, so embedded images may be cached (each fresh request is still access-checked).
-      'Cache-Control': isImage ? 'private, max-age=86400, immutable' : 'private, no-store',
+      // Embedded images may be cached, but are revalidated on every use, so revoked access (rotated link, withdrawn option) applies at once.
+      'Cache-Control': isImage ? 'private, no-cache' : 'private, no-store',
     };
     if (isPdf) {
       headers['Content-Type'] = 'application/pdf';
@@ -267,6 +267,12 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     } else if (isImage) {
       headers['Content-Type'] = f.mime;
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
+      // A uuid's content never changes: after the access check above, a cached copy may be reused.
+      headers['ETag'] = `"${row.uuid}"`;
+      if (etagMatches(c.req.header('If-None-Match'), headers['ETag'])) {
+        const { 'Content-Length': _len, ...rest } = headers;
+        return c.body(null, 304, rest);
+      }
     } else if (f.mime === 'text/markdown') {
       headers['Content-Type'] = 'text/plain; charset=utf-8';
       headers['Content-Security-Policy'] = "sandbox; default-src 'none'";
@@ -282,5 +288,14 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
     });
     const stream = Readable.toWeb(plain) as unknown as ReadableStream;
     return c.body(stream, 200, headers);
+  });
+}
+
+/** RFC 9110 If-None-Match: a list of (possibly weak) entity tags, or `*`. */
+export function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some((t) => {
+    const tag = t.trim().replace(/^W\//, '');
+    return tag === '*' || tag === etag;
   });
 }

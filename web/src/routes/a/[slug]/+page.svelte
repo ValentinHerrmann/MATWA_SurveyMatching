@@ -1,25 +1,22 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import type { PublicConfigDto } from '@matwa/shared';
   import { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
   import { formatDate } from '$lib/format';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
+  import DemoBanner from '$components/DemoBanner.svelte';
   import StateBadge from '$components/StateBadge.svelte';
-  import Modal from '$components/Modal.svelte';
-  import AdminNav from '$components/admin/AdminNav.svelte';
-  import NextStep from '$components/admin/NextStep.svelte';
-  import SharePanel from '$components/admin/SharePanel.svelte';
-  import Overview from '$components/admin/Overview.svelte';
+  import StepBar from '$components/admin/StepBar.svelte';
   import Projects from '$components/admin/Projects.svelte';
   import Files from '$components/admin/Files.svelte';
-  import Submissions from '$components/admin/Submissions.svelte';
-  import Matching from '$components/admin/Matching.svelte';
-  import Results from '$components/admin/Results.svelte';
+  import Collect from '$components/admin/Collect.svelte';
+  import Allocate from '$components/admin/Allocate.svelte';
+  import Publish from '$components/admin/Publish.svelte';
   import Settings from '$components/admin/Settings.svelte';
-  import { isSection, type Section } from '$components/admin/sections';
-  import { adminCredsFromHash } from '$lib/links';
+  import { currentStep, sectionFromParam, type Section } from '$components/admin/sections';
+  import { adminCredsFromHash, studentLink } from '$lib/links';
 
   const slug = $derived(page.params.slug ?? '');
   // The slug never changes while this page is mounted (a different survey is a full navigation).
@@ -34,13 +31,17 @@
   let pin = $state('');
   let loginError = $state<string | null>(null);
   let busy = $state(false);
-  let shareOpen = $state(false);
-  let tab = $state<Section>('overview');
+  /** null until the data is loaded and no tab was asked for: then the step that is due is shown. */
+  let requested = $state<Section | null>(null);
+  const due = $derived(survey ? currentStep(survey, data.allocations) : 'options');
+  const tab = $derived<Section>(requested ?? due);
+  // Pin the step once the data is there: later reloads (polling, adding the first option) must not switch pages.
+  $effect(() => {
+    if (requested === null && survey) requested = untrack(() => due);
+  });
+  const expiresSoon = $derived(survey ? survey.expiresAt - Date.now() < 14 * 86_400_000 : false);
 
-  const tabFromUrl = () => {
-    const q = new URLSearchParams(window.location.search).get('tab');
-    return isSection(q) ? q : 'overview';
-  };
+  const tabFromUrl = () => sectionFromParam(new URLSearchParams(window.location.search).get('tab'));
 
   onMount(() => {
     const creds = adminCredsFromHash(window.location.hash);
@@ -51,8 +52,8 @@
       // Remove the secrets from the address bar and history right away.
       history.replaceState(history.state, '', `/a/${slug}${window.location.search}`);
     }
-    tab = tabFromUrl();
-    const onPop = () => (tab = tabFromUrl());
+    requested = tabFromUrl();
+    const onPop = () => (requested = tabFromUrl() ?? (data.survey ? currentStep(data.survey, data.allocations) : null));
     window.addEventListener('popstate', onPop);
     (async () => {
       config = await api.get<PublicConfigDto>('/api/config');
@@ -68,7 +69,14 @@
         }
       }
     })();
-    return () => window.removeEventListener('popstate', onPop);
+    // While the survey runs, new answers show up (and allocations turn outdated) without a reload.
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible' && data.survey && !needLogin && data.survey.effectiveState === 'open') data.reloadAll().catch(() => {});
+    }, 30_000);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      clearInterval(poll);
+    };
   });
 
   async function login(e: SubmitEvent) {
@@ -122,7 +130,7 @@
       url.searchParams.set('tab', next);
       history.pushState(history.state, '', url.pathname + url.search);
     }
-    tab = next;
+    requested = next;
     window.scrollTo({ top: 0 });
     data.reloadAll().catch(() => {}); // keep counts/state fresh (students may have submitted meanwhile)
   }
@@ -154,50 +162,50 @@
 {:else if !survey}
   <p class="text-center text-neutral-500">{t('common.loading')}</p>
 {:else}
-  <div class="mx-auto max-w-[1600px] space-y-4">
-    <header class="flex flex-wrap items-start justify-between gap-3">
+  <div class="mx-auto max-w-6xl space-y-6">
+    {#if survey.demo}<DemoBanner view="admin" studentHref={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} accessCode={survey.accessCode} />{/if}
+    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <div class="min-w-0">
-        <p class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">{t('admin.title')}</p>
-        <h1 class="text-2xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
-        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
+        <h1 class="text-3xl font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
+        <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
           <StateBadge state={survey.effectiveState} />
-          <span>{t('admin.submissionsCount', { n: survey.counts.submissions })}</span>
           <span>{t('student.deadline')}: {survey.closesAt ? formatDate(survey.closesAt, i18n.locale, survey.timezone) : t('overview.noDeadline')}</span>
-        </div>
+        </p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={() => (shareOpen = true)}>{t('admin.shareLinks')}</button>
-        <button class="btn-ghost btn-sm" onclick={logout}>{t('admin.logout')}</button>
-      </div>
+      <nav class="no-print flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" aria-label={t('admin.more')}>
+        {#each ['files', 'settings'] as const as s (s)}
+          <a
+            href="?tab={s}"
+            aria-current={tab === s ? 'page' : undefined}
+            class="font-medium {tab === s ? 'text-neutral-900 underline decoration-2 underline-offset-4 dark:text-white' : 'link no-underline'}"
+            onclick={(e) => {
+              e.preventDefault();
+              selectTab(s);
+            }}>{t(`admin.tab.${s}`)}{#if s === 'files' && survey.counts.files}&nbsp;({survey.counts.files}){/if}</a
+          >
+        {/each}
+        <button class="link no-underline !text-neutral-600 dark:!text-neutral-400" onclick={logout}>{t('admin.logout')}</button>
+      </nav>
     </header>
 
-    <NextStep {survey} allocations={data.allocations.length} goto={selectTab} share={() => (shareOpen = true)} reload={data.reloadAll} />
+    {#if expiresSoon && !survey.demo}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale, survey.timezone) })}</p>{/if}
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
-      <aside class="min-w-0 lg:sticky lg:top-4 lg:self-start">
-        <AdminNav {survey} subs={data.subs} allocations={data.allocations} current={tab} goto={selectTab} />
-      </aside>
-      <section aria-label={t(`admin.tab.${tab}`)} class="min-w-0">
-        {#if tab === 'overview'}
-          <Overview {data} goto={selectTab} />
-        {:else if tab === 'projects'}
-          <Projects {survey} reload={data.reloadSurvey} config={config!} />
-        {:else if tab === 'files'}
-          <Files {survey} reload={data.reloadSurvey} config={config!} />
-        {:else if tab === 'submissions'}
-          <Submissions {data} />
-        {:else if tab === 'matching'}
-          <Matching {data} config={config!} goto={selectTab} />
-        {:else if tab === 'results'}
-          <Results {data} goto={selectTab} />
-        {:else}
-          <Settings {survey} reload={data.reloadSurvey} />
-        {/if}
-      </section>
-    </div>
+    <StepBar {survey} allocations={data.allocations} current={tab} {due} goto={selectTab} />
+
+    <section aria-label={t(`admin.tab.${tab}`)} class="min-w-0">
+      {#if tab === 'options'}
+        <Projects {survey} reload={data.reloadSurvey} config={config!} goto={selectTab} />
+      {:else if tab === 'collect'}
+        <Collect {data} goto={selectTab} />
+      {:else if tab === 'allocate'}
+        <Allocate {data} config={config!} goto={selectTab} />
+      {:else if tab === 'publish'}
+        <Publish {data} goto={selectTab} />
+      {:else if tab === 'files'}
+        <Files {survey} reload={data.reloadSurvey} config={config!} />
+      {:else}
+        <Settings {survey} reload={data.reloadSurvey} />
+      {/if}
+    </section>
   </div>
-
-  <Modal bind:open={shareOpen} title={t('admin.shareLinks')} wide>
-    <SharePanel {survey} reload={data.reloadSurvey} />
-  </Modal>
 {/if}
