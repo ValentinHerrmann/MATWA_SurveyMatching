@@ -49,7 +49,7 @@
         {/if}
       {:else if state === 'open' || state === 'deadline_passed'}
         {#if n}<button class="btn-primary btn-lg" onclick={() => goto('allocate')}>{t('collect.toAllocate')}</button>{/if}
-        <button class="btn-secondary" disabled={act.busy} onclick={() => transition('closed')}>{t('overview.close')}</button>
+        <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={() => transition('closed')}>{t('overview.close')}</button>
       {:else}
         <button class="btn-primary btn-lg" onclick={() => goto(state === 'published' ? 'publish' : 'allocate')}>{state === 'published' ? t('steps.publish') : t('collect.toAllocate')}</button>
         {#if state === 'closed'}<button class="link" disabled={act.busy} onclick={() => transition('open')}>{t('overview.reopen')}</button>{/if}

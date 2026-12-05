@@ -9,8 +9,10 @@
     submit,
     onunlocked,
     headers = {},
-  }: { endpoint: string; label: string; submit: string; onunlocked: () => Promise<void>; headers?: Record<string, string> } = $props();
-  let code = $state('');
+    initial = '',
+  }: { endpoint: string; label: string; submit: string; onunlocked: () => Promise<void>; headers?: Record<string, string>; initial?: string } = $props();
+  // svelte-ignore state_referenced_locally
+  let code = $state(initial);
   const act = new Action();
 
   async function unlock(e: SubmitEvent) {

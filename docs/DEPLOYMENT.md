@@ -99,6 +99,7 @@ Edit `/opt/matwa/.env` and set at least:
 | `PUBLIC_ORIGIN` | `https://survey.example.org` |
 | `CREATION_KEY` | a long random secret, e.g. from `openssl rand -base64 24`. Give it to everyone allowed to create surveys. **Or**, to let anyone create surveys without a key: leave it empty (`CREATION_KEY=`) and set `ALLOW_OPEN_CREATION=true`; then Turnstile is strongly recommended |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | the keys from step 1, or leave both empty |
+| `DEMO_SURVEY` | `true` (default) offers the read-only demo survey at `/demo`; `false` removes it |
 
 Leave `APP_VERSION` as it is; `deploy.sh` manages it.
 

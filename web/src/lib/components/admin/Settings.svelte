@@ -91,14 +91,20 @@
 </script>
 
 <div class="max-w-3xl space-y-10">
+  {#if survey.demo}<p class="alert-info">{t('demo.settingsReadonly')}</p>{/if}
   <form class="space-y-10" onsubmit={save}>
-    <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={images.upload} />
+    <!-- The demo survey shows its settings, but they cannot be changed. -->
+    <fieldset class="contents" disabled={survey.demo}>
+      <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={images.upload} />
+    </fieldset>
+    {#if !survey.demo}
     <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
       <button class="btn-primary" disabled={act.busy || uploading || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
+    {/if}
   </form>
 
   <section class="space-y-3">
@@ -117,17 +123,17 @@
         >{t('create.downloadTxt')}</button
       >
     {:else}
-      <button class="btn-secondary" disabled={act.busy} onclick={rotate}>{t('settings.rotate')}</button>
+      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rotate}>{t('settings.rotate')}</button>
       <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rekeyHint')}</p>
       {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
-      <button class="btn-secondary" disabled={act.busy} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
+      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
     {/if}
   </section>
 
   <section class="space-y-3">
     <div class="section-head !border-red-300 dark:!border-red-900"><h2 class="section-title !text-red-700 dark:!text-red-400">{t('settings.danger')}</h2></div>
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
-    <button class="btn-danger" onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
+    <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
   </section>
 </div>
 

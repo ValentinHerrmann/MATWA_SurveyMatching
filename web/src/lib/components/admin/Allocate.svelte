@@ -5,6 +5,7 @@
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { checkInstance, runAlgorithm } from '$lib/matws';
+  import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
@@ -23,7 +24,9 @@
   const rankings = $derived(new Map(subs.map((s) => [s.id, s.ranking])));
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
   const surveyOpen = $derived(survey.effectiveState === 'open' || survey.effectiveState === 'draft');
-  const canCalculate = $derived(activeProjects.length > 0 && subs.length > 0);
+  /** The demo survey shows stored MATWA results; nothing new can be saved. */
+  const ro = $derived(survey.demo);
+  const canCalculate = $derived(activeProjects.length > 0 && subs.length > 0 && !ro);
 
   /** MATWA/parse errors carry a readable message; API errors are translated. */
   const errorText = (e: unknown) => (e instanceof ApiError ? tError(e.code) : e instanceof Error ? e.message : String(e));
@@ -174,15 +177,28 @@
   /** Answers that were added or changed after the allocation was calculated. */
   const changedSince = (a: AllocationDto) => subs.filter((s) => s.updatedAt > a.createdAt).length;
   const time = (ms: number) => formatDate(ms, i18n.locale, survey.timezone);
-  const originText = (a: AllocationDto) =>
-    a.source === 'manual' ? t('alloc.origin.manual', { id: a.parentId ?? '?' }) : a.source === 'paste' ? t('alloc.origin.paste') : t('alloc.origin.auto');
+  /** Alternatives are named by what they are good at; the MATWA algorithm is a muted detail. */
+  const labels = $derived(allocationLabels(data.allocations));
+  const nameOf = (a: AllocationDto): string => allocationName(a, labels, t);
+  const explain = (a: AllocationDto): string | null => {
+    const kind = labels.get(a.id)?.kind;
+    return kind && kind !== 'other' && kind !== 'pasted' ? t(`alloc.kindText.${kind}`) : null;
+  };
+  const originText = (a: AllocationDto) => {
+    if (a.source === 'manual') {
+      const parent = data.allocations.find((p) => p.id === a.parentId);
+      return parent ? t('alloc.origin.manual', { name: nameOf(parent) }) : t('alloc.kind.manual');
+    }
+    if (a.source === 'paste') return t('alloc.origin.paste') + (a.algorithm ? ` · ${a.algorithm}` : '');
+    return `MATWA: ${a.algorithm}`;
+  };
 
   // ------------------------------------------------------------------ actions
   const main = new Action();
   const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
   function publish(a: AllocationDto) {
     const mustClose = survey.effectiveState === 'open' || survey.effectiveState === 'draft';
-    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { id: a.id }) : t('alloc.confirmPublish', { id: a.id }))) return;
+    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { name: nameOf(a) }) : t('alloc.confirmPublish', { name: nameOf(a) }))) return;
     act(async () => {
       if (mustClose) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
       await api.post(`/api/admin/${survey.slug}/publish`, { allocationId: a.id });
@@ -266,10 +282,12 @@
         {running || calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
       </button>
       {#if progress}<span class="text-sm text-neutral-600 dark:text-neutral-400" role="status">{t('alloc.progress', { done: progress.done, total: progress.total })}</span>{/if}
-      {#if !canCalculate}<span class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</span>{/if}
+      {#if ro}<span class="max-w-md text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</span>
+      {:else if !canCalculate}<span class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</span>{/if}
     {/snippet}
   </StepIntro>
 
+  {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
   {#if inst && inst.excluded.length}
     <p class="alert-warn">{t('matching.excludedHint', { names: inst.excluded.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
@@ -308,13 +326,13 @@
     <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || running || !canCalculate}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || running || !activeProjects.length || !subs.length}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
         {#if inst}
           <button class="btn-secondary btn-sm" onclick={() => (showText = !showText)}>{showText ? t('common.hide') : t('matching.showText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => downloadText(`matwa-${survey.slug}.txt`, inst!.text)}>{t('matching.downloadText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => downloadText(`matwa-${survey.slug}-legend.tsv`, legend)}>{t('matching.downloadLegend')}</button>
-          <button class="btn-secondary btn-sm" onclick={() => (pasteOpen = true)}>{t('matching.pasteManual')}</button>
+          {#if !ro}<button class="btn-secondary btn-sm" onclick={() => (pasteOpen = true)}>{t('matching.pasteManual')}</button>{/if}
         {/if}
         <a class="btn-ghost btn-sm" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">{t('matching.openMatwa')} ↗</a>
       </div>
@@ -342,7 +360,7 @@
               </label>
             {/each}
           </fieldset>
-          <button class="btn-secondary btn-sm" onclick={runSelected} disabled={running || !Object.values(selected).some(Boolean)}>{running ? t('matching.running') : t('matching.run')}</button>
+          <button class="btn-secondary btn-sm" onclick={runSelected} disabled={running || ro || !Object.values(selected).some(Boolean)}>{running ? t('matching.running') : t('matching.run')}</button>
         {/if}
       {/if}
       {#if advanced.error}<p class="alert-error" role="alert">{advanced.error}</p>{/if}
@@ -358,27 +376,29 @@
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div class="min-w-0">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-semibold text-neutral-900 dark:text-white">{t('alloc.resultN', { id: a.id })}</span>
+          <span class="font-semibold text-neutral-900 dark:text-white">{nameOf(a)}</span>
           {#if a === recommended && !a.stale}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('alloc.recommended')}</span>{/if}
           {#if a.published}<span class="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">{t('matching.published')}</span>{/if}
           {#if a.stale}<span class="badge bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{t('matching.stale')}</span>{/if}
           {#if fresh.has(a.id)}<span class="badge bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">{t('alloc.new')}</span>{/if}
         </p>
-        <p class="text-sm text-neutral-500">{originText(a)} · {time(a.createdAt)}</p>
+        {#if explain(a)}<p class="text-sm text-neutral-700 dark:text-neutral-300">{explain(a)}</p>{/if}
+        <p class="text-xs text-neutral-500" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
+        {#if labels.get(a.id)?.sameAs}<p class="text-xs text-neutral-500">{t('alloc.sameAs', { name: nameOf(labels.get(a.id)!.sameAs!) })}</p>{/if}
       </div>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
         {#if !a.published}
-          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale} onclick={() => publish(a)}>
+          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => publish(a)}>
             {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
           </button>
         {/if}
         <button class="link" disabled={a.stale || main.busy} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
-        {#if !a.published}<button class="link !text-red-700 dark:!text-red-400" disabled={main.busy} onclick={() => remove(a)}>{t('common.delete')}</button>{/if}
+        {#if !a.published && !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={main.busy} onclick={() => remove(a)}>{t('common.delete')}</button>{/if}
       </div>
     </div>
     <p class="mt-2 text-neutral-800 dark:text-neutral-200">
-      {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400"> · {t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
+      {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400">{' · '}{t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
     </p>
     <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} {total} /></div>
     {#if a.stale}
@@ -390,7 +410,7 @@
   </li>
 {/snippet}
 
-<Modal bind:open={detailOpen} title={detail ? t('alloc.resultN', { id: detail.id }) : ''} wide>
+<Modal bind:open={detailOpen} title={detail ? nameOf(detail) : ''} wide>
   {#if detail}
     <AllocationView allocation={detail} {subs} projects={survey.projects} title={survey.title} />
     <details class="mt-6 text-xs">
@@ -443,10 +463,11 @@
     </tbody>
   </table>
   {#if editOver}<p class="alert-warn mt-3">{t('matching.overCapacity')}</p>{/if}
+  {#if ro}<p class="alert-info mt-3">{t('demo.adjustReadonly')}</p>{/if}
   {#if edit.error}<p class="alert-error mt-3">{edit.error}</p>{/if}
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={editOver || edit.busy} onclick={saveEdit}>{t('matching.saveAsNew')}</button>
+    <button class="btn-primary" disabled={editOver || edit.busy || ro} onclick={saveEdit}>{t('matching.saveAsNew')}</button>
   {/snippet}
 </Modal>
 

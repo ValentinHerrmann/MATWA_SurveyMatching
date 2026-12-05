@@ -357,6 +357,7 @@
     <div>
       <h1 class="text-3xl font-semibold text-neutral-900 dark:text-white">{t('create.title')}</h1>
       <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
+      {#if config?.demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('create.demoHint')} <a class="link" href="/demo">{t('create.demoLink')}</a></p>{/if}
     </div>
 
     <SurveyFields bind:f mode="create" {projectCount} invalid={has} upload={holdImage} bind:busy={imageBusy.survey}>

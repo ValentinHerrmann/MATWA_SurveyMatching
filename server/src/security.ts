@@ -61,6 +61,7 @@ export class RateLimiter {
 export const LIMITS = {
   create: { limit: 5, windowMs: 3_600_000 },
   adminLoginIp: { limit: 30, windowMs: 600_000 },
+  demoLoginIp: { limit: 300, windowMs: 600_000 },
   codeFailIpSurvey: { limit: 30, windowMs: 600_000 },
   codeFailSurvey: { limit: 300, windowMs: 600_000 },
   submitIp: { limit: 120, windowMs: 600_000 },

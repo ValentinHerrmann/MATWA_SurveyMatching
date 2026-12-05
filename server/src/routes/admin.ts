@@ -29,6 +29,7 @@ import {
 import { hashPin, randomPin, randomToken, verifyPin } from '../auth';
 import { nameTag, seal } from '../crypto';
 import { immediate } from '../db/open';
+import { isDemoSlug } from '../demo/registry';
 import type { AppDeps } from '../deps';
 import { ApiError, notFound, parseId, rateLimited, readJson } from '../http';
 import {
@@ -143,7 +144,11 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
   // ------------------------------------------------------------------ session
   app.post('/api/admin/:slug/session', async (c) => {
     const ip = clientIp(c, deps.config);
-    const retry = deps.limiter.consume(`adminlogin:${ip}`, LIMITS.adminLoginIp.limit, LIMITS.adminLoginIp.windowMs);
+    // The demo's credentials are public, so guessing is pointless there; a whole class behind one school network may
+    // open it at once. It gets its own, wider limit.
+    const demo = isDemoSlug(db, c.req.param('slug'));
+    const lim = demo ? LIMITS.demoLoginIp : LIMITS.adminLoginIp;
+    const retry = deps.limiter.consume(`${demo ? 'demologin' : 'adminlogin'}:${ip}`, lim.limit, lim.windowMs);
     if (retry) throw rateLimited(retry);
     const body = await readJson(c, adminLoginSchema);
     const now = deps.now();
@@ -159,6 +164,8 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(429, 'LOCKED', 'Too many wrong PINs', { retryAfter: ra }, { 'Retry-After': String(ra) });
     }
     const { ok, needsRehash } = verifyPin(body.pin, survey.pin_hash);
+    // The demo's PIN is public; counting failures would only let anyone lock visitors out.
+    if (!ok && isDemoSlug(db, survey.slug)) throw unauthorized;
     if (!ok) {
       const fails = survey.pin_fail_count + 1;
       if (fails >= LIMITS.pinMaxFails) {

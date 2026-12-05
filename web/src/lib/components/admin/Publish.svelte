@@ -5,6 +5,7 @@
   import { formatDate } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
   import { resultsLink } from '$lib/links';
+  import { allocationLabels, allocationName } from '$lib/allocationNames';
   import AllocationView from './AllocationView.svelte';
   import SharePanel from './SharePanel.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -58,7 +59,7 @@
     <section>
       <div class="section-head">
         <h3 class="section-title">{t('publish.listTitle')}</h3>
-        <span class="text-sm text-neutral-500">{t('alloc.resultN', { id: published.id })}</span>
+        <span class="text-sm text-neutral-500">{allocationName(published, allocationLabels(data.allocations), t)}</span>
       </div>
       <AllocationView allocation={published} subs={data.subs} projects={survey.projects} title={survey.title} print />
     </section>

@@ -1,3 +1,4 @@
+import { isDemoSlug } from './demo/registry';
 import {
   allocationStatsV1,
   buildInstance,
@@ -414,5 +415,6 @@ export function adminSurveyDto(view: AdminView, now: number): AdminSurveyDto {
     projects: view.projects().map((p) => projectDto(db, p, subs)),
     files: files.map(fileDto),
     counts: { submissions: subs.length, files: files.length, fileBytes: files.reduce((a, f) => a + f.row.size, 0) },
+    demo: isDemoSlug(db, s.slug),
   };
 }

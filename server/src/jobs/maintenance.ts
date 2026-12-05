@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AppDeps } from '../deps';
 import { pruneBackups, vacuumInto } from '../db/migrate';
 import type { DB } from '../db/open';
+import { ensureDemo } from '../demo/seed';
 import { deleteSurvey, isUuid, shredSync, unlinkQuiet } from '../storage';
 
 const HOUR = 3_600_000;
@@ -93,6 +94,8 @@ export function startJobs(deps: AppDeps, backupDir: string): () => void {
     } catch (e) {
       deps.log.error('jobs.failed', { error: (e as Error).message });
     }
+    // Creates the read-only demo surveys at startup and renews them before their deadline (logs its own errors).
+    ensureDemo(deps).catch((e: Error) => deps.log.error('demo.failed', { error: e.message }));
   };
   run();
   const t1 = setInterval(run, HOUR);
