@@ -247,8 +247,8 @@
                   <span class="w-5 text-neutral-400 tabular-nums">{idx + 1}</span>
                   {#if !ro}
                   <span class="flex flex-col max-sm:gap-1">
-                    <button class="px-1 text-[10px] leading-3 max-sm:h-6 max-sm:w-7 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-6 max-sm:w-7 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                    <button class="px-1 text-[10px] leading-3 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
                   </span>
                   {/if}
                 </div>
@@ -271,7 +271,7 @@
                   onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
-              <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5">
+              <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5 {ro && !fileCount(p) ? 'max-sm:hidden' : ''}">
                 {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400 max-sm:hidden">–</span>{/if}
               </td>
               <td class="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:px-1 max-sm:pt-1 max-sm:pb-2">

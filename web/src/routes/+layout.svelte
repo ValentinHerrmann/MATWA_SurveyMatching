@@ -15,7 +15,7 @@
 
 <div class="flex min-h-screen flex-col">
   <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 dark:border-t-brand-500 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
-    <div class="flex w-full items-center justify-between gap-2 px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+    <div class="flex w-full items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:gap-4 sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-3">
       <a href="/" class="flex min-w-0 items-center gap-2 text-neutral-900 sm:gap-3 dark:text-white">
         <img src="/favicon.svg" alt="" class="h-7 w-7 shrink-0" />
         <span class="truncate font-serif text-lg font-semibold">{t('app.name')}</span>
@@ -48,13 +48,13 @@
       </div>
     </div>
   </header>
-  <main class="w-full min-w-0 flex-1 px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
+  <main class="w-full min-w-0 flex-1 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] py-5 sm:py-8">
     {#if ready}
       {@render children()}
     {/if}
   </main>
   <footer class="no-print border-t border-neutral-200 bg-white text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-    <div class="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
+    <div class="flex w-full flex-wrap items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <span>{t('app.footer')}</span>
       <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>

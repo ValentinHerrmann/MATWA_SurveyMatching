@@ -32,6 +32,7 @@
   }
   h1, h2, h3 {
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   h1, h2 {
     @apply font-serif tracking-normal;
@@ -117,6 +118,15 @@
   @apply mt-1 text-xs text-neutral-500 dark:text-neutral-400;
 }
 
+/*
+ * Side padding that also keeps clear of the notch and rounded corners (landscape phones, `viewport-fit=cover`).
+ * Set the normal padding with `[--pad-x:…]`.
+ */
+@utility px-safe {
+  padding-left: max(var(--pad-x, 0.75rem), env(safe-area-inset-left));
+  padding-right: max(var(--pad-x, 0.75rem), env(safe-area-inset-right));
+}
+
 /* Long words and URLs (titles, German compounds) break instead of pushing the layout wider than a phone. */
 @utility break-anywhere {
   overflow-wrap: anywhere;
@@ -187,8 +197,8 @@
   .prose-md pre code { @apply bg-transparent p-0; }
   .prose-md blockquote { @apply my-3 border-l-2 border-neutral-400 pl-4 text-neutral-600 italic dark:border-neutral-600 dark:text-neutral-400; }
   .prose-md hr { @apply my-6 border-neutral-300 dark:border-neutral-700; }
-  .prose-md table { @apply my-3 block w-full max-w-full overflow-x-auto border-collapse text-left text-[10pt]; }
-  @media (min-width: 40rem) { .prose-md table { display: table; } }
+  .prose-md .md-table { @apply my-3 max-w-full overflow-x-auto; }
+  .prose-md table { @apply w-full border-collapse text-left text-[10pt]; }
   .prose-md th { @apply border-b-2 border-neutral-800 px-2 py-1 font-semibold dark:border-neutral-300; }
   .prose-md td { @apply border-b border-neutral-200 px-2 py-1 dark:border-neutral-700; }
   .prose-md img { @apply max-w-full; }

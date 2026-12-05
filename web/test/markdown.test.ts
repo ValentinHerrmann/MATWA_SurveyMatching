@@ -37,4 +37,10 @@ describe('renderMarkdown', () => {
     expect(html).toContain('<img src="/api/files/123e4567-e89b-42d3-a456-426614174000" alt="Plan"');
     expect(html).toContain('referrerpolicy="no-referrer"');
   });
+
+  it('wraps tables in a sideways-scrolling box', () => {
+    const html = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |');
+    expect(html.startsWith('<div class="md-table"><table>')).toBe(true);
+    expect(html.trim().endsWith('</table></div>')).toBe(true);
+  });
 });

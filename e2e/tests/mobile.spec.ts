@@ -8,18 +8,34 @@ async function overflowing(page: Page): Promise<string[]> {
   await page.waitForTimeout(300);
   return page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
+    const label = (el: Element) => `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}"`;
+    // Boxes meant to scroll sideways: the `scroll-x` utility (wide tables), Markdown tables and code blocks.
+    const sideScroller = (el: Element) => el.classList.contains('scroll-x') || el.classList.contains('md-table') || el.tagName === 'PRE';
+    // Deliberate cut-off: `truncate`, line clamps and sr-only labels.
+    const deliberateClip = (el: Element, s: CSSStyleDeclaration) =>
+      s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' || el.clientWidth <= 2;
     const inScroller = (el: Element) => {
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-        const o = getComputedStyle(p).overflowX;
-        if (o === 'auto' || o === 'scroll' || o === 'hidden') return true;
+        if (sideScroller(p) || deliberateClip(p, getComputedStyle(p))) return true;
       }
       return false;
     };
     const out: string[] = [];
     for (const el of Array.from(document.querySelectorAll('body *'))) {
+      const s = getComputedStyle(el);
+      // Any other box that clips or scrolls (dialog bodies, rounded boxes) must not hide content sideways.
+      if (
+        s.overflowX !== 'visible' &&
+        el.scrollWidth > el.clientWidth + 1 &&
+        !sideScroller(el) &&
+        !deliberateClip(el, s) &&
+        !inScroller(el)
+      ) {
+        out.push(`${label(el)} clips ${el.scrollWidth} > ${el.clientWidth}`);
+      }
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || (r.right <= vw + 1 && r.left >= -1) || inScroller(el)) continue;
-      out.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.left)}..${Math.round(r.right)} / ${vw}`);
+      out.push(`${label(el)} ${Math.round(r.left)}..${Math.round(r.right)} / ${vw}`);
     }
     return out;
   });

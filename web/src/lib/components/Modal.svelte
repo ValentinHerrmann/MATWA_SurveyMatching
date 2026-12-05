@@ -31,7 +31,7 @@
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{@render children()}</div>
     {#if footer}
-      <div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-neutral-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>*]:flex-1 sm:px-5 dark:border-neutral-800">{@render footer()}</div>
+      <div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-neutral-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>button]:flex-1 sm:px-5 dark:border-neutral-800">{@render footer()}</div>
     {/if}
   {/if}
 </dialog>

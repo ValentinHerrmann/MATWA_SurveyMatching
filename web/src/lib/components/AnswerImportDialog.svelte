@@ -199,7 +199,7 @@
         <label class="ml-auto flex items-center gap-2"><input type="checkbox" bind:checked={onlyProblems} /> {t('aimport.onlyProblems')}</label>
       </div>
 
-      <div class="max-h-96 overflow-auto rounded-md border border-neutral-200 dark:border-neutral-800">
+      <div class="scroll-x max-h-96 overflow-auto rounded-md border border-neutral-200 dark:border-neutral-800">
         <table class="w-full text-left text-xs">
           <thead class="sticky top-0 bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
             <tr>

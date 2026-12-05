@@ -123,9 +123,9 @@
           <span class="min-w-0 flex-1 cursor-grab text-sm font-medium break-anywhere hyphens-auto">{title(item.id)}</span>
           <!-- Phones: ▲/▼ stacked, ✕ beside them, so the title keeps most of the row. -->
           <div class="grid shrink-0 grid-flow-col grid-rows-2 gap-0.5 sm:flex sm:gap-1">
-            <button type="button" class="btn-ghost btn-sm max-sm:h-8 max-sm:w-9 max-sm:p-0" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })}>▲</button>
-            <button type="button" class="btn-ghost btn-sm max-sm:h-8 max-sm:w-9 max-sm:p-0" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })}>▼</button>
-            <button type="button" class="btn-ghost btn-sm row-span-2 text-red-600 max-sm:h-full max-sm:w-9 max-sm:p-0 dark:text-red-400" disabled={disabled} onclick={() => remove(item.id)} aria-label={t('rank.remove', { title: title(item.id) })}>✕</button>
+            <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })}>▲</button>
+            <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })}>▼</button>
+            <button type="button" class="btn-ghost btn-sm row-span-2 text-red-600 max-sm:h-full max-sm:w-10 max-sm:p-0 dark:text-red-400" disabled={disabled} onclick={() => remove(item.id)} aria-label={t('rank.remove', { title: title(item.id) })}>✕</button>
           </div>
         </li>
       {/each}
