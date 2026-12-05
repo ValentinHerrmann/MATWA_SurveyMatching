@@ -91,6 +91,16 @@ case "$cmd" in
     if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
       echo "error: invalid version '$version' (expected e.g. 1.2.0)" >&2; exit 2
     fi
+    # A key pointed at the wrong stack must fail loudly, not deploy a PR to production (or vice versa).
+    if [[ "$mode" == production && "$version" == *-pr.* ]]; then
+      echo "error: $version is a preview (PR) build, but this is the production stack ($APP_DIR)." >&2
+      echo "       The SSH key used belongs to production: check DEPLOY_SSH_KEY in the GitHub 'preview' environment." >&2
+      exit 2
+    fi
+    if [[ "$mode" == preview && "$version" != *-pr.* ]]; then
+      echo "error: $version is not a preview (PR) build; this is the preview stack ($APP_DIR)." >&2
+      exit 2
+    fi
     if [[ "$mode" == preview ]]; then
       # Read the compose file before waiting for the lock, so the client is never left hanging on stdin.
       [[ ! -t 0 ]] || { echo "error: preview deploys read docker-compose.yml from standard input" >&2; exit 2; }
