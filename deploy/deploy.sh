@@ -33,7 +33,10 @@ else
 fi
 cmd="${args[0]:-}"
 version="${args[1]:-}"
-if (( ${#args[@]} > 2 )); then echo "error: too many arguments" >&2; exit 2; fi
+if (( ${#args[@]} > 2 )); then
+  printf 'error: too many arguments (%d):' "${#args[@]}" >&2; printf ' [%s]' "${args[@]}" >&2; echo >&2
+  exit 2
+fi
 
 cd "$APP_DIR"
 [[ -f .env ]] || { echo "error: $APP_DIR/.env missing (copy .env.example)" >&2; exit 1; }
